@@ -21,4 +21,7 @@
     <string name="settings_privacy_note">Koordinat GPS mentah tidak dikirim ke cloud. Backup OS dinonaktifkan.</string>
     <string name="section_preferences">Preferensi Tampilan</string>
     <string name="settings_backup_note">Ekspor portabel terenkripsi mengikuti profil LAJU-BACKUP-1.</string>
+    <string name="recording_channel_name">Perekaman perjalanan</string>
+    <string name="recording_notification_title">LAJU sedang merekam perjalanan</string>
+    <string name="recording_notification_text">Buka aplikasi untuk berhenti saat kendaraan sudah aman berhenti.</string>
 </resources>

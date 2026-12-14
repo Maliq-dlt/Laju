@@ -1,0 +1,195 @@
+package id.laju.core.data
+
+import id.laju.core.database.LajuDatabase
+import id.laju.core.database.OutboxEntity
+import id.laju.core.database.ReminderLocalEntity
+import id.laju.core.database.SessionState
+import id.laju.core.database.TripLocalEntity
+import id.laju.core.database.TripSessionEntity
+import id.laju.core.database.TripSyncState
+import id.laju.core.domain.OdometerMath
+import id.laju.core.domain.tracking.FILTER_VERSION_GPS1
+import id.laju.core.domain.tracking.Gps1Reducer
+import id.laju.core.domain.tracking.TrackerCheckpoint
+import id.laju.core.domain.tracking.TripFinal
+import id.laju.core.domain.tracking.TripFinalQuality
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import java.time.Instant
+import java.util.UUID
+
+/**
+ * Session lifecycle over Room (ARCHITECTURE §6.2, TRACKING_ENGINE §9.3).
+ * WAITING_FIX → RECORDING → COMPLETED | REVIEW_REQUIRED | DISCARDED; INTERRUPTED after process death.
+ */
+class LocalTripStore(
+    private val db: LajuDatabase,
+    private val nowMs: () -> Long = System::currentTimeMillis,
+    private val newId: () -> String = { UUID.randomUUID().toString() },
+) {
+    sealed interface StartResult {
+        data class Started(val session: TripSessionEntity) : StartResult
+        data object SessionAlreadyOpen : StartResult
+        data object VehicleNotSynced : StartResult
+        data object NoActiveSource : StartResult
+    }
+
+    sealed interface FinishResult {
+        data object Committed : FinishResult
+        data object NeedsReview : FinishResult
+        data class Discarded(val reason: String) : FinishResult
+    }
+
+    /** Locks vehicle, source, cycle and anchor from the last official snapshot (F03). */
+    suspend fun start(vehicleId: String, generation: Long, bootCount: Int): StartResult {
+        val snap = db.snapshots().get(vehicleId) ?: return StartResult.VehicleNotSynced
+        val source = snap.activeSourceId ?: return StartResult.NoActiveSource
+        val session = TripSessionEntity(
+            tripId = newId(),
+            vehicleId = vehicleId,
+            sourceId = source,
+            cycleId = snap.activeCycleId,
+            anchorId = snap.anchorId,
+            generation = generation,
+            state = SessionState.WAITING_FIX,
+            filterVersion = FILTER_VERSION_GPS1,
+            bootCount = bootCount,
+            createdAtMs = nowMs(),
+        )
+        return if (db.tracking().startSession(session)) StartResult.Started(session) else StartResult.SessionAlreadyOpen
+    }
+
+    /** Durable, coordinate-free checkpoint; a stale revision never overwrites a newer one. */
+    suspend fun checkpoint(session: TripSessionEntity, revision: Long, startedAtUtc: Instant?, cp: TrackerCheckpoint) {
+        db.tracking().saveCheckpoint(
+            tripId = session.tripId,
+            generation = session.generation,
+            revision = revision,
+            state = if (cp.startElapsedNs == null) SessionState.WAITING_FIX else SessionState.RECORDING,
+            startedAtUtc = startedAtUtc?.toString(),
+            startElapsedNs = cp.startElapsedNs,
+            checkpointElapsedNs = cp.checkpointElapsedNs,
+            distanceM = cp.distanceAccumulatorM,
+            peakSpeedMps = cp.peakSpeedMps,
+            acceptedPoints = cp.acceptedPoints,
+            positiveSegments = cp.positiveSegments,
+            closedGapNs = cp.closedGapNs,
+            openGapStartNs = cp.openGapStartNs,
+            lastQualifiedNs = cp.lastQualifiedNs,
+            reviewRequired = cp.reviewRequired,
+        )
+    }
+
+    suspend fun finish(session: TripSessionEntity, final: TripFinal, startedAtUtc: Instant?): FinishResult {
+        if (final.quality == TripFinalQuality.INVALID || startedAtUtc == null) {
+            db.tracking().discard(session.tripId)
+            return FinishResult.Discarded(if (startedAtUtc == null) "no_fix" else "no_valid_segment")
+        }
+        val (summary, body) = CanonicalTripPayload.build(identity(session), final, startedAtUtc)
+        if (final.quality == TripFinalQuality.PARTIAL) {
+            // Frozen now, eligible only after the owner accepts the valid portion.
+            db.tracking().moveToReview(session.tripId, body, summary.distanceM)
+            return FinishResult.NeedsReview
+        }
+        commit(session, body, summary.distanceM, summary.quality.name)
+        return FinishResult.Committed
+    }
+
+    suspend fun acceptReview(tripId: String): Boolean {
+        val s = db.tracking().session(tripId) ?: return false
+        val body = s.reviewPayload ?: return false
+        if (s.state != SessionState.REVIEW_REQUIRED) return false
+        commit(s, body, requireNotNull(s.reviewDistanceM), "PARTIAL")
+        return true
+    }
+
+    suspend fun discardReview(tripId: String) = db.tracking().discard(tripId)
+
+    /**
+     * Call once on app/process start before any new session. Committed trips become COMPLETED; live ones
+     * become reviewable PARTIAL summaries up to the last checkpoint, or are discarded when nothing is valid.
+     */
+    suspend fun recoverAfterProcessDeath(reducer: Gps1Reducer) {
+        for (s in db.tracking().recoverAfterProcessDeath()) {
+            val startedAt = s.startedAtUtc?.let(Instant::parse)
+            val cpAt = s.checkpointElapsedNs
+            if (startedAt == null || cpAt == null) {
+                db.tracking().discard(s.tripId)
+                continue
+            }
+            val final = reducer.recover(
+                TrackerCheckpoint(
+                    generation = s.generation,
+                    startElapsedNs = s.startElapsedNs,
+                    checkpointElapsedNs = cpAt,
+                    distanceAccumulatorM = s.distanceAccumulatorM,
+                    peakSpeedMps = s.peakSpeedMps,
+                    acceptedPoints = s.acceptedPoints,
+                    positiveSegments = s.positiveSegments,
+                    closedGapNs = s.closedGapNs,
+                    openGapStartNs = s.openGapStartNs,
+                    lastQualifiedNs = s.lastQualifiedNs,
+                    reviewRequired = s.reviewRequired,
+                ),
+            )
+            if (final.quality == TripFinalQuality.INVALID) {
+                db.tracking().discard(s.tripId)
+            } else {
+                val (summary, body) = CanonicalTripPayload.build(identity(s), final, startedAt)
+                db.tracking().moveToReview(s.tripId, body, summary.distanceM)
+            }
+        }
+    }
+
+    /** Device estimate = official snapshot + uncovered eligible trips (ARCHITECTURE §6.3, B03). */
+    fun observeLocalEstimate(vehicleId: String): Flow<Long?> =
+        db.snapshots().observe(vehicleId).combine(db.projection().observeUncoveredMeters(vehicleId)) { snap, pending ->
+            snap?.let { it.estimateM + pending }
+        }
+
+    private suspend fun commit(session: TripSessionEntity, body: String, distanceM: Int, quality: String) {
+        val now = nowMs()
+        val snap = db.snapshots().get(session.vehicleId)
+        // Provisional distance reminder (F07): shares (vehicle, cycle) identity with the official one.
+        // ponytail: time-based provisional reminders need the cycle zone; add with cycle_snapshot (R1.3).
+        val reminder = snap?.let {
+            val estimate = OdometerMath.computeLocalEstimate(
+                it.estimateM,
+                listOf(db.projection().uncoveredMeters(it.vehicleId, it.eventSeq), distanceM.toLong()).filter { m -> m > 0 },
+            )
+            val due = it.dueM
+            if (session.cycleId != null && due != null && estimate >= due) {
+                ReminderLocalEntity(session.vehicleId, session.cycleId, provisional = true, createdAtMs = now)
+            } else {
+                null
+            }
+        }
+        db.tracking().commitTrip(
+            trip = TripLocalEntity(
+                tripId = session.tripId,
+                vehicleId = session.vehicleId,
+                canonicalBody = body,
+                distanceM = distanceM,
+                quality = quality,
+                syncState = TripSyncState.PENDING,
+                createdAtMs = now,
+            ),
+            event = OutboxEntity(
+                eventId = session.tripId,
+                vehicleId = session.vehicleId,
+                command = OutboxCommand.SUBMIT_TRIP,
+                body = body,
+                idempotencyKey = newId(),
+                state = OutboxState.PENDING.name,
+                createdAtMs = now,
+            ),
+            reminder = reminder,
+        )
+    }
+
+    private fun identity(s: TripSessionEntity) = SessionIdentity(s.tripId, s.vehicleId, s.sourceId, s.cycleId, s.anchorId)
+}
+
+object OutboxCommand {
+    const val SUBMIT_TRIP = "SUBMIT_TRIP"
+}

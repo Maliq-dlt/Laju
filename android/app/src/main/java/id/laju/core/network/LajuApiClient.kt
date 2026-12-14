@@ -3,6 +3,7 @@ package id.laju.core.network
 import id.laju.core.domain.SyncCoordinator
 import id.laju.core.domain.TripRepository
 import id.laju.core.domain.VehicleRepository
+import id.laju.core.model.Page
 import id.laju.core.model.AccountInfo
 import id.laju.core.model.AccountStatus
 import id.laju.core.model.AdjustmentRecord
@@ -62,11 +63,11 @@ class LajuApiClient(
             )
         }
 
-    override fun listVehicles(limit: Int, cursor: String?): ApiOutcome<List<VehicleSnapshot>> {
+    override fun listVehicles(limit: Int, cursor: String?): ApiOutcome<Page<VehicleSnapshot>> {
         val query = buildQuery("limit" to limit.toString(), "cursor" to cursor)
         return request("GET", "/v1/vehicles$query", null, null) { json ->
             val items = json.getJSONArray("items")
-            List(items.length()) { i -> parseSnapshot(items.getJSONObject(i)) }
+            Page(List(items.length()) { i -> parseSnapshot(items.getJSONObject(i)) }, json.optStringOrNull("next_cursor"))
         }
     }
 
@@ -79,11 +80,12 @@ class LajuApiClient(
         vehicleId: String,
         limit: Int,
         cursor: String?,
-    ): ApiOutcome<List<TripSummary>> {
+    ): ApiOutcome<Page<TripSummary>> {
         val query = buildQuery("limit" to limit.toString(), "cursor" to cursor)
         return request("GET", "/v1/vehicles/$vehicleId/trips$query", null, null) { json ->
             val items = json.getJSONArray("items")
-            List(items.length()) { i ->
+            Page(
+                List(items.length()) { i ->
                 val o = items.getJSONObject(i)
                 TripSummary(
                     tripId = o.getString("trip_id"),
@@ -101,7 +103,9 @@ class LajuApiClient(
                     quality = TripQuality.valueOf(o.getString("quality")),
                     filterVersion = o.getString("filter_version"),
                 )
-            }
+            },
+                json.optStringOrNull("next_cursor"),
+            )
         }
     }
 
@@ -125,10 +129,24 @@ class LajuApiClient(
             put("quality", trip.quality.name)
             put("filter_version", trip.filterVersion)
         }
-        return request("POST", "/v1/vehicles/$vehicleId/trips", body, idempotencyKey) { json ->
+        return request("POST", "/v1/vehicles/$vehicleId/trips", body.toString(), idempotencyKey) { json ->
             json.getLong("estimate_after_m")
         }
     }
+
+    /**
+     * Sends the canonical body frozen at finalisation, byte for byte, with its original key (ARCHITECTURE §9).
+     * Retries after a lost response replay the server receipt; they never add meters twice.
+     */
+    fun submitCanonicalTrip(vehicleId: String, canonicalBody: String, idempotencyKey: String): ApiOutcome<TripAccepted> =
+        request("POST", "/v1/vehicles/$vehicleId/trips", canonicalBody, idempotencyKey) { json ->
+            TripAccepted(
+                eventId = json.getString("event_id"),
+                appliedSeq = json.getLong("applied_seq"),
+                estimateAfterM = json.getLong("estimate_after_m"),
+                reminderCycleId = json.optStringOrNull("reminder_cycle_id"),
+            )
+        }
 
     override fun reconcile(
         vehicleId: String,
@@ -139,7 +157,7 @@ class LajuApiClient(
             put("known_version", knownVersion)
             put("pending_event_ids", JSONArray(pendingEventIds))
         }
-        return request("POST", "/v1/vehicles/$vehicleId/reconcile", body, null) { json ->
+        return request("POST", "/v1/vehicles/$vehicleId/reconcile", body.toString(), null) { json ->
             val memArr = json.getJSONArray("membership")
             val membership = List(memArr.length()) { i ->
                 val m = memArr.getJSONObject(i)
@@ -211,7 +229,7 @@ class LajuApiClient(
             put("action", action)
             put("password", password)
         }
-        return request("POST", "/v1/auth/reauth", body, null) { json ->
+        return request("POST", "/v1/auth/reauth", body.toString(), null) { json ->
             json.getString("reauth_proof")
         }
     }
@@ -230,7 +248,7 @@ class LajuApiClient(
     private fun <T> request(
         method: String,
         path: String,
-        body: JSONObject?,
+        body: String?,
         idempotencyKey: String?,
         parser: (JSONObject) -> T,
     ): ApiOutcome<T> {
@@ -253,7 +271,7 @@ class LajuApiClient(
         }
         return try {
             if (body != null) {
-                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
@@ -358,3 +376,10 @@ class LajuApiClient(
     private fun JSONObject.optStringOrNull(key: String): String? =
         if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
 }
+
+data class TripAccepted(
+    val eventId: String,
+    val appliedSeq: Long,
+    val estimateAfterM: Long,
+    val reminderCycleId: String?,
+)
