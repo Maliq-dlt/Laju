@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LAJU</string>
+    <string name="tagline_every_km">Every kilometer matters.</string>
+    <string name="label_simulation_banner">Mode Simulasi FX01 — Wadah UI siap dihubungkan ke API v1</string>
+    <string name="tab_home">Beranda</string>
+    <string name="tab_garage">Garasi</string>
+    <string name="tab_history">Riwayat</string>
+    <string name="tab_settings">Pengaturan</string>
+    <string name="dashboard_odometer_estimate">Estimasi odometer: %1$s</string>
+    <string name="dashboard_service_target">Target servis berikutnya: %1$s</string>
+    <string name="schedule_unset">Jadwal belum diatur</string>
+    <string name="action_start_trip">Mulai Perjalanan</string>
+    <string name="action_select_vehicle">Pilih Kendaraan</string>
+    <string name="section_sync_status">Status Sinkronisasi</string>
+    <string name="status_offline_ready">Siap luring • Tidak ada antrean tertunda</string>
+    <string name="dashboard_frontend_shell_note">Kontrak domain, token Quiet Performance, dan klien API v1 tersedia di core/*.</string>
+    <string name="garage_subtitle">Motor dan mobil terisolasi per akun pemilik</string>
+    <string name="history_subtitle">Ringkasan perjalanan dan catatan servis tanpa koordinat mentah</string>
+    <string name="section_account">Akun &amp; Privasi</string>
+    <string name="settings_privacy_note">Koordinat GPS mentah tidak dikirim ke cloud. Backup OS dinonaktifkan.</string>
+    <string name="section_preferences">Preferensi Tampilan</string>
+    <string name="settings_backup_note">Ekspor portabel terenkripsi mengikuti profil LAJU-BACKUP-1.</string>
+</resources>

@@ -1,0 +1,28 @@
+project_id = "laju"
+
+[api]
+enabled = true
+port = 54321
+# Private business schema laju_private is intentionally NOT exposed to PostgREST Data API (ADR A06).
+schemas = ["public"]
+extra_search_path = ["public"]
+max_rows = 100
+
+[db]
+port = 54322
+major_version = 17
+
+[auth]
+enabled = true
+enable_signup = false
+enable_anonymous_sign_ins = false
+jwt_expiry = 1800
+
+[auth.email]
+enable_signup = false
+double_confirm_changes = true
+enable_confirmations = true
+
+[functions.api-v1]
+# Edge verifies ES256 JWKS + GoTrue /user online directly (SECURITY §3.2).
+verify_jwt = false

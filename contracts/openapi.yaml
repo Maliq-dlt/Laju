@@ -1,0 +1,578 @@
+openapi: 3.1.0
+info:
+  title: LAJU Cloud API v1
+  version: 1.0.0
+  description: >
+    Authoritative cloud business API for LAJU (Android offline-first vehicle
+    odometer & maintenance companion). Implemented on Supabase Edge Functions
+    (TypeScript/Deno) over private PostgreSQL schema `laju_private` with
+    transaction-scoped owner RLS. All requests require verified ES256 Supabase
+    Auth Bearer JWTs; raw GPS coordinates are never accepted or stored.
+servers:
+  - url: https://{projectRef}.supabase.co/functions/v1/api-v1
+    description: Supabase Edge Functions deployment
+    variables:
+      projectRef:
+        default: local
+security:
+  - BearerAuth: []
+
+paths:
+  /v1/auth/reauth:
+    post:
+      operationId: createReauthProof
+      summary: Re-verify credentials with Supabase Auth and issue a single-use 5-min reauth proof (SECURITY §3.4)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action, password]
+              properties:
+                action: { type: string, enum: [SOURCE_TRANSFER, ACCOUNT_DELETION] }
+                password: { type: string, minLength: 1, maxLength: 1024 }
+      responses:
+        "201":
+          description: Single-use action-bound and session-bound reauthentication proof
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [challenge_id, action, reauth_proof, expires_at]
+                properties:
+                  challenge_id: { $ref: "#/components/schemas/Uuid" }
+                  action: { type: string, enum: [SOURCE_TRANSFER, ACCOUNT_DELETION] }
+                  reauth_proof: { type: string }
+                  expires_at: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /v1/me:
+    get:
+      operationId: getMe
+      summary: Account status and supported API/schema version (F01)
+      responses:
+        "200":
+          description: Authenticated account metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [owner_id, account_status, aal, api_version, schema_version, server_time]
+                properties:
+                  owner_id: { $ref: "#/components/schemas/Uuid" }
+                  account_status: { type: string, enum: [ACTIVE] }
+                  aal: { type: string, enum: [aal1, aal2] }
+                  api_version: { type: string, const: v1 }
+                  schema_version: { type: integer, const: 1 }
+                  server_time: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /v1/vehicles:
+    get:
+      operationId: listVehicles
+      summary: List paginated owner-scoped vehicle snapshots (F02)
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Paginated vehicle snapshots
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor, server_time]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/VehicleSnapshot" }
+                  next_cursor: { type: [string, "null"] }
+                  server_time: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+    post:
+      operationId: createVehicle
+      summary: Register vehicle, initial GPS source, and registration anchor atomically (F02)
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event_id, vehicle_id, type, alias, initial_panel_m, observed_at, source_id]
+              properties:
+                event_id: { $ref: "#/components/schemas/Uuid" }
+                vehicle_id: { $ref: "#/components/schemas/Uuid" }
+                type: { type: string, enum: [MOTOR, CAR] }
+                alias: { type: string, minLength: 1, maxLength: 80 }
+                brand: { type: [string, "null"], maxLength: 80 }
+                model: { type: [string, "null"], maxLength: 80 }
+                year: { type: [integer, "null"], minimum: 1900, maximum: 2100 }
+                initial_panel_m: { type: integer, minimum: 0, maximum: 10000000000 }
+                observed_at: { type: string, format: date-time }
+                source_id: { $ref: "#/components/schemas/Uuid" }
+                source_label: { type: [string, "null"], maxLength: 80 }
+                anchor_id: { $ref: "#/components/schemas/Uuid" }
+      responses:
+        "201":
+          description: Vehicle created
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /v1/vehicles/{vehicleId}:
+    parameters:
+      - $ref: "#/components/parameters/VehicleId"
+    get:
+      operationId: getVehicle
+      summary: Fetch canonical vehicle snapshot, active source, cycle, and reminder (F02/F07)
+      responses:
+        "200":
+          description: Canonical vehicle snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [snapshot, server_time]
+                properties:
+                  snapshot: { $ref: "#/components/schemas/VehicleSnapshot" }
+                  server_time: { type: string, format: date-time }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /v1/vehicles/{vehicleId}/source:
+    parameters:
+      - $ref: "#/components/parameters/VehicleId"
+      - $ref: "#/components/parameters/IdempotencyKey"
+    post:
+      operationId: transferSource
+      summary: Transfer active logical GPS writer source (requires fresh auth) (F03)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event_id, new_source_id, base_version, acknowledge_pending_risk, reauth_proof]
+              properties:
+                event_id: { $ref: "#/components/schemas/Uuid" }
+                new_source_id: { $ref: "#/components/schemas/Uuid" }
+                source_label: { type: [string, "null"], maxLength: 80 }
+                base_version: { type: integer, minimum: 1 }
+                acknowledge_pending_risk: { type: boolean, const: true }
+                reauth_proof: { type: string, minLength: 24, maxLength: 256 }
+      responses:
+        "200": { description: Source transferred }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /v1/vehicles/{vehicleId}/schedule:
+    parameters:
+      - $ref: "#/components/parameters/VehicleId"
+      - $ref: "#/components/parameters/IdempotencyKey"
+    post:
+      operationId: createSchedule
+      summary: Configure initial maintenance schedule cycle (F02/F07)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event_id, cycle_id, base_version, mode]
+              properties:
+                event_id: { $ref: "#/components/schemas/Uuid" }
+                cycle_id: { $ref: "#/components/schemas/Uuid" }
+                base_version: { type: integer, minimum: 1 }
+                mode: { type: string, enum: [DISTANCE, TIME, COMBINED] }
+                service_panel_m: { type: [integer, "null"], minimum: 0, maximum: 10000000000 }
+                service_date: { type: [string, "null"], format: date }
+                interval_m: { type: [integer, "null"], minimum: 1, maximum: 1000000000 }
+                interval_months: { type: [integer, "null"], minimum: 1, maximum: 120 }
+                zone: { type: string, default: Asia/Jakarta, maxLength: 64 }
+                reference: { type: [string, "null"], maxLength: 500 }
+                reference_kind:
+                  type: string
+                  enum: [MANUFACTURER, OWNER_INPUT, SIMULATION]
+                  default: OWNER_INPUT
+      responses:
+        "201": { description: Initial schedule created }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /v1/vehicles/{vehicleId}/trips:
+    parameters:
+      - $ref: "#/components/parameters/VehicleId"
+    get:
+      operationId: listTrips
+      summary: List paginated immutable trip summaries (F09)
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        "200": { description: Paginated trip list }
+        "404": { $ref: "#/components/responses/Error" }
+
+    post:
+      operationId: createTrip
+      summary: Commit validated trip summary atomically and evaluate reminders (F04-F06)
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - trip_id
+                - source_id
+                - anchor_id
+                - started_at
+                - ended_at
+                - duration_s
+                - distance_m
+                - accepted_points
+                - gap_s
+                - quality
+                - filter_version
+              properties:
+                trip_id: { $ref: "#/components/schemas/Uuid" }
+                source_id: { $ref: "#/components/schemas/Uuid" }
+                cycle_id: { type: [string, "null"], format: uuid }
+                anchor_id: { $ref: "#/components/schemas/Uuid" }
+                started_at: { type: string, format: date-time }
+                ended_at: { type: string, format: date-time }
+                duration_s: { type: integer, minimum: 1, maximum: 86400 }
+                distance_m: { type: integer, minimum: 1, maximum: 2000000 }
+                peak_kmh: { type: [number, "null"], minimum: 0, maximum: 252 }
+                accepted_points: { type: integer, minimum: 2, maximum: 172801 }
+                gap_s: { type: integer, minimum: 0, maximum: 86400 }
+                quality: { type: string, enum: [GOOD, PARTIAL] }
+                filter_version: { type: string, enum: [gps-1] }
+      responses:
+        "201": { description: Trip committed (or idempotent replay) }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /v1/vehicles/{vehicleId}/reconcile:
+    parameters:
+      - $ref: "#/components/parameters/VehicleId"
+    post:
+      operationId: reconcileVehicle
+      summary: Read-only REPEATABLE READ snapshot + pending event membership check (F06)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pending_event_ids]
+              properties:
+                known_version: { type: integer, minimum: 0 }
+                pending_event_ids:
+                  type: array
+                  maxItems: 100
+                  items: { $ref: "#/components/schemas/Uuid" }
+      responses:
+        "200": { description: Consistent snapshot and membership table }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /v1/vehicles/{vehicleId}/reminders:
+    parameters:
+      - $ref: "#/components/parameters/VehicleId"
+    get:
+      operationId: listReminders
+      summary: Get active reminder and paginated closed reminders (F07)
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200": { description: Active and closed reminders }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /v1/vehicles/{vehicleId}/reminders/evaluate:
+    parameters:
+      - $ref: "#/components/parameters/VehicleId"
+      - $ref: "#/components/parameters/IdempotencyKey"
+    post:
+      operationId: evaluateReminders
+      summary: Explicitly evaluate date/distance triggers under vehicle row lock (F07)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                event_id: { type: [string, "null"], format: uuid }
+      responses:
+        "200": { description: Evaluated reminder state and refreshed snapshot }
+
+  /v1/vehicles/{vehicleId}/reminders/{cycleId}/read:
+    parameters:
+      - $ref: "#/components/parameters/VehicleId"
+      - name: cycleId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Uuid" }
+      - $ref: "#/components/parameters/IdempotencyKey"
+    post:
+      operationId: markReminderRead
+      summary: Mark reminder read without closing cycle (F07)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event_id]
+              properties:
+                event_id: { $ref: "#/components/schemas/Uuid" }
+      responses:
+        "200": { description: Reminder marked read (remains ACTIVE) }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /v1/vehicles/{vehicleId}/services:
+    parameters:
+      - $ref: "#/components/parameters/VehicleId"
+    get:
+      operationId: listServices
+      summary: List paginated immutable service records (F09)
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200": { description: Paginated service records }
+
+    post:
+      operationId: createService
+      summary: Confirm maintenance, close cycle/reminder, create anchor and next cycle (F08)
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - service_id
+                - cycle_id
+                - new_cycle_id
+                - base_version
+                - panel_m
+                - observed_at
+                - service_date
+                - work_type
+              properties:
+                service_id: { $ref: "#/components/schemas/Uuid" }
+                cycle_id: { $ref: "#/components/schemas/Uuid" }
+                new_cycle_id: { $ref: "#/components/schemas/Uuid" }
+                anchor_id: { $ref: "#/components/schemas/Uuid" }
+                base_version: { type: integer, minimum: 1 }
+                panel_m: { type: integer, minimum: 0, maximum: 10000000000 }
+                observed_at: { type: string, format: date-time }
+                service_date: { type: string, format: date }
+                work_type: { type: string, minLength: 1, maxLength: 120 }
+                notes: { type: [string, "null"], maxLength: 1000 }
+                next_mode: { type: [string, "null"], enum: [DISTANCE, TIME, COMBINED, null] }
+                next_interval_m: { type: [integer, "null"], minimum: 1, maximum: 1000000000 }
+                next_interval_months: { type: [integer, "null"], minimum: 1, maximum: 120 }
+                next_zone: { type: [string, "null"], maxLength: 64 }
+                next_reference: { type: [string, "null"], maxLength: 500 }
+                next_reference_kind:
+                  type: [string, "null"]
+                  enum: [MANUFACTURER, OWNER_INPUT, SIMULATION, null]
+      responses:
+        "201": { description: Service recorded and next cycle opened }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /v1/vehicles/{vehicleId}/adjustments:
+    parameters:
+      - $ref: "#/components/parameters/VehicleId"
+    get:
+      operationId: listAdjustments
+      summary: List paginated odometer correction audit trail (F11)
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200": { description: Paginated adjustment audit trail }
+
+    post:
+      operationId: createAdjustment
+      summary: Record physical odometer panel adjustment without resetting cycle (F11)
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [adjustment_id, anchor_id, base_version, panel_m, observed_at, reason]
+              properties:
+                adjustment_id: { $ref: "#/components/schemas/Uuid" }
+                anchor_id: { $ref: "#/components/schemas/Uuid" }
+                base_version: { type: integer, minimum: 1 }
+                panel_m: { type: integer, minimum: 0, maximum: 10000000000 }
+                observed_at: { type: string, format: date-time }
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "201": { description: Odometer adjusted with new anchor }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /v1/account/deletion:
+    get:
+      operationId: getAccountDeletion
+      summary: Query durable deletion status (allowed while DELETING) (F13)
+      responses:
+        "200": { description: Durable deletion state }
+
+    post:
+      operationId: requestAccountDeletion
+      summary: Initiate durable account deletion (requires fresh auth) (F13)
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [deletion_id, confirmation, reauth_proof]
+              properties:
+                deletion_id: { $ref: "#/components/schemas/Uuid" }
+                confirmation: { type: string, const: DELETE_MY_ACCOUNT }
+                reauth_proof: { type: string, minLength: 24, maxLength: 256 }
+      responses:
+        "202": { description: Account marked DELETING and business routes blocked }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    VehicleId:
+      name: vehicleId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Uuid" }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { $ref: "#/components/schemas/Uuid" }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string, maxLength: 512 }
+
+  schemas:
+    Uuid:
+      type: string
+      format: uuid
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message_key, retryable, request_id]
+          properties:
+            code: { type: string }
+            message_key: { type: string }
+            retryable: { type: boolean }
+            request_id: { type: string }
+    VehicleSnapshot:
+      type: object
+      required:
+        - vehicle_id
+        - type
+        - alias
+        - version
+        - event_seq
+        - estimate_m
+        - anchor_id
+        - anchor_panel_m
+        - anchor_seq
+        - reminder_state
+      properties:
+        vehicle_id: { $ref: "#/components/schemas/Uuid" }
+        type: { type: string, enum: [MOTOR, CAR] }
+        alias: { type: string }
+        brand: { type: [string, "null"] }
+        model: { type: [string, "null"] }
+        year: { type: [integer, "null"] }
+        version: { type: integer }
+        event_seq: { type: integer }
+        estimate_m: { type: integer }
+        anchor_id: { $ref: "#/components/schemas/Uuid" }
+        anchor_panel_m: { type: integer }
+        anchor_seq: { type: integer }
+        anchor_effective_at: { type: string, format: date-time }
+        active_source_id: { type: [string, "null"], format: uuid }
+        cycle_id: { type: [string, "null"], format: uuid }
+        due_m: { type: [integer, "null"] }
+        due_date: { type: [string, "null"], format: date }
+        remaining_m: { type: [integer, "null"] }
+        reminder_state: { type: string, enum: [NONE, ACTIVE, CLOSED] }
+
+  responses:
+    Error:
+      description: Standardized LAJU error envelope
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    RateLimited:
+      description: Atomic account/endpoint quota exceeded
+      headers:
+        Retry-After:
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }

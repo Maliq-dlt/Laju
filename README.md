@@ -1,0 +1,30 @@
+# LAJU — Vehicle Odometer & Maintenance Companion
+
+Offline-first Android native companion + authoritative Supabase cloud backend (`PostgreSQL 17` + `Supabase Auth` + `Edge Functions / Deno`).
+
+## Repository Layout
+
+| Path | Role |
+|---|---|
+| `supabase/migrations/` | Ordered SQL migrations (`laju_private` private schema, composite FKs, RLS + `FORCE RLS`, least-privilege `laju_runtime`, immutable transition triggers) |
+| `supabase/functions/api-v1/` | Edge Function API v1 covering all 19 `/v1/*` routes (`ARCHITECTURE.md §8`, `SECURITY.md §3.4, §5.3`, `ADR-0001`) |
+| `supabase/functions/_shared/` | ES256 JWKS + GoTrue `/user` verifier, transaction-scoped `laju.owner_id`, atomic SQL `quota_buckets`, strict allowlist validation, standardized error envelope |
+| `supabase/tests/` | Real Docker PostgreSQL 17 + GoTrue + PostgREST integration & security tests (`FX01–FX11`, RLS isolation, concurrency, quota 429, account deletion) |
+| `contracts/openapi.yaml` | OpenAPI 3.1 contract synchronized with `api-v1/` |
+| `contracts/fixtures/maintenance.json` | Canonical synthetic fixtures (`FX01–FX09`) |
+| `android/app/src/main/java/id/laju/` | Native Android frontend foundation (`core.model`, `core.domain`, `core.network`, `core.designsystem` Quiet Performance tokens, `feature.UiStates`, `app.MainActivity` 4-tab shell) |
+| `docs/` | V3 Master Development Blueprint (`PRD`, `ARCHITECTURE`, `DESIGN`, `TRACKING_ENGINE`, `SECURITY`, `REFERENCES`, `TESTING`, `ROADMAP`, `OPERATIONS`), `CONFLICT_RESOLUTION.md`, `adr/`, `references/`, and `archive/` |
+
+## Local Verification
+
+Requires Docker Desktop running locally (pinned Postgres 17, GoTrue, and PostgREST images).
+
+```powershell
+# Backend fmt + lint + type-check + real Docker Postgres/Auth/PostgREST tests
+powershell -NoProfile -File .\check.ps1
+
+# Backend + Android debug build, lint, and strict dependency verification
+powershell -NoProfile -File .\check.ps1 -Android
+```
+
+> `.tmp/` and `.cache/` are gitignored local caches/tooling and are never committed to GitHub.

@@ -1,0 +1,19 @@
+# Adapted for LAJU from Android Architecture Templates, Apache-2.0.
+[versions]
+androidGradlePlugin = "9.4.1"
+
+[libraries]
+guava = "com.google.guava:guava:33.7.2-jre"
+commons-lang = "org.apache.commons:commons-lang3:3.18.0"
+bcprov = "org.bouncycastle:bcprov-jdk18on:1.85"
+bcpkix = "org.bouncycastle:bcpkix-jdk18on:1.85"
+jdom = "org.jdom:jdom2:2.0.6.1"
+jose4j = "org.bitbucket.b_c:jose4j:0.9.6"
+kotlin-gradle = "org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20"
+httpclient = "org.apache.httpcomponents:httpclient:4.5.14"
+
+[bundles]
+toolFixes = ["guava", "commons-lang", "bcpkix", "bcprov"]
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "androidGradlePlugin" }

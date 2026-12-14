@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "synthetic": true,
+  "clock_utc": "2026-12-14T01:03:00Z",
+  "motor": {
+    "vehicle_id": "3c496636-0c5e-4fdc-975d-5d343994e788",
+    "panel_m": 998000,
+    "service_panel_m": 900000,
+    "interval_m": 100000
+  },
+  "car": {
+    "vehicle_id": "88ece1b4-8eef-4a78-9242-0b25d76c6a32",
+    "panel_m": 32000000,
+    "expected_panel_m": 32000000
+  },
+  "trip": {
+    "trip_id": "5264cfe6-7977-46b7-b9c6-18ff3fe48040",
+    "source_id": "99d93358-b5a4-47df-bec4-8be897e32a52",
+    "cycle_id": "c3a76da2-84ea-4c92-9bd0-380df62b4511",
+    "anchor_id": "36a3e09d-076c-4599-9cf4-f85f9b681c73",
+    "started_at": "2026-12-14T01:00:00Z",
+    "ended_at": "2026-12-14T01:03:00Z",
+    "duration_s": 180,
+    "distance_m": 2000,
+    "peak_kmh": 48,
+    "accepted_points": 181,
+    "gap_s": 0,
+    "quality": "GOOD",
+    "filter_version": "gps-1"
+  },
+  "FX01": {
+    "expected": {
+      "due_m": 1000000,
+      "remaining_m": 2000
+    }
+  },
+  "FX02": {
+    "expected": {
+      "official_m": 998000,
+      "local_m": 1000000,
+      "average_kmh": 40,
+      "provisional_reminders": 1
+    }
+  },
+  "FX03": {
+    "lost_first_response": true,
+    "retries": 5,
+    "expected": {
+      "official_m": 1000000,
+      "local_m": 1000000,
+      "trips": 1,
+      "ledger_effects": 1,
+      "active_reminders": 1
+    }
+  },
+  "service_at_target": {
+    "panel_m": 1000000,
+    "expected_due_m": 1100000
+  },
+  "FX04": {
+    "additional_m": 3000,
+    "panel_m": 1003000,
+    "expected_overdue_m": 3000,
+    "expected_due_m": 1103000
+  },
+  "FX05": {
+    "panel_m": 998000,
+    "expected_due_m": 1098000
+  },
+  "FX06": {
+    "estimate_m": 1003000,
+    "anchor_m": 998000,
+    "actual_m": 1002000,
+    "expected_delta_m": -1000,
+    "expected_due_m": 1000000,
+    "reject_panel_m": 997000
+  },
+  "FX07": {
+    "increments_m": [
+      1999,
+      1
+    ],
+    "expected_remaining_m": [
+      1,
+      0
+    ]
+  },
+  "FX08": {
+    "zone": "Asia/Jakarta",
+    "last_service": "2026-01-31",
+    "months": 1,
+    "expected_due_date": "2026-02-28"
+  },
+  "FX09": {
+    "zone": "Asia/Jakarta",
+    "last_service": "2028-01-31",
+    "months": 1,
+    "expected_due_date": "2028-02-29"
+  }
+}
