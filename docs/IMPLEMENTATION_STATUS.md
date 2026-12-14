@@ -37,7 +37,7 @@ Belum dijalankan: perangkat fisik (termasuk semua uji lifecycle/lapangan `gps-1`
 - [x] **Hapus akun:** API mencatat `PENDING` dan mengunci akun; operator menjalankan purge → `DATA_PURGED`, hapus Auth identity → `CONFIRMED` (ADR-0002, OPERATIONS §13). Tombstone tanpa PII memblok token lama
 - [ ] **BE:** deploy ke Supabase hosted, provisioning `laju_runtime`, uji pool hosted (butuh izin pemilik)
 - [ ] **BE:** jadwal `cleanup_expired_operational_rows` (fungsi sudah ada, penjadwalnya belum)
-- [ ] **BE:** CI GitHub Actions (R0.4) belum ada
+- [x] **BE:** CI GitHub Actions dasar (`.github/workflows/ci.yml`, read-only `GITHUB_TOKEN`, nol secret produksi, pinned action SHA sesuai SECURITY §8.3)
 
 ## 3. Android core (`android/app/src/main/java/id/laju/`)
 
@@ -144,3 +144,4 @@ Aturan yang tidak boleh dilanggar: animasi UI tidak boleh mengubah angka resmi (
 | A36 | Minor | Trip PARTIAL yang diterima dari review masuk antrean tanpa menjadwalkan sinkron (baru terkirim saat app dibuka lagi) | **Diperbaiki:** `CloudCommands.acceptReview` menjadwalkan unggah |
 | A37 | Minor | Stop yang datang saat Start masih menulis DB bisa berhenti duluan lalu Start tetap mendaftarkan GPS | **Diperbaiki:** Start/Stop diserialkan dengan mutex `lifecycle` |
 | A38 | Minor | `refreshTimeReminders` menghitung baris yang sebenarnya dilewati IGNORE | **Diperbaiki:** pakai rowId insert |
+| A39 | Minor | Pengingat resmi (`provisional = 0`) siklus lama tertinggal di `reminder_local` dan tetap muncul di `observeReminders` setelah servis menutup siklus | **Diperbaiki:** `deleteStaleReminders` membersihkan seluruh reminder siklus non-aktif, `observeReminders` & `BackupDao.restore` difilter ke `active_cycle_id` |
