@@ -247,6 +247,6 @@ Be clear about whether code was actually written, commands actually executed and
 
 ## 14. Current blueprint handoff
 
-Document 09/10. Eight V3 companions exist; OPERATIONS is pending. No implementation, upstream audit, deployment, benchmark or release is established by this document. Start R0.1 absent newer approved evidence. Verify docs paths and nested AGENTS files; narrower instructions may refine but not silently contradict product/security/data contracts.
+Document 09/10. All ten V3 documents exist in `docs/` (see `docs/CONFLICT_RESOLUTION.md`). This document establishes no implementation, upstream audit, deployment, benchmark or release; the actual per-ticket status lives in `docs/IMPLEMENTATION_STATUS.md`. Verify docs paths and nested AGENTS files; narrower instructions may refine but not silently contradict product/security/data contracts.
 
 **Final rule:** protect user data, preserve the ledger, keep local features usable offline, report uncertainty.

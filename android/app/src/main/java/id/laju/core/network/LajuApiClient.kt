@@ -23,6 +23,7 @@ import id.laju.core.model.TripSummary
 import id.laju.core.model.VehicleSnapshot
 import id.laju.core.model.VehicleType
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -277,6 +278,16 @@ class LajuApiClient(
         } catch (_: IOException) {
             ApiOutcome.Failure(
                 ApiErrorEnvelope(0, "NETWORK_UNAVAILABLE", "error.network_unavailable", true, "local"),
+            )
+        } catch (_: JSONException) {
+            // Non-JSON body (e.g. gateway HTML 502) or missing field: report, never crash the caller.
+            ApiOutcome.Failure(
+                ApiErrorEnvelope(0, "INVALID_RESPONSE", "error.invalid_response", true, "local"),
+            )
+        } catch (_: IllegalArgumentException) {
+            // Unknown enum value from a newer server contract.
+            ApiOutcome.Failure(
+                ApiErrorEnvelope(0, "INVALID_RESPONSE", "error.invalid_response", false, "local"),
             )
         } finally {
             conn.disconnect()

@@ -22,7 +22,7 @@ Roadmap ini mengatur **urutan pengerjaan, dependensi, deliverable, prioritas, bu
 | `REFERENCES.md` §6–13 | G-R01–G-R08, REF01–REF24, audit upstream, provenance, fallback |
 | `TESTING.md` §11–14 | Definisi evidence, environment, release gate terpadu dan register 189 kriteria |
 
-`AGENTS.md` dan `OPERATIONS.md` adalah dokumen berikutnya; belum dianggap tersedia. Roadmap tidak membuat keduanya. V2 menyebut OpenAPI, SQL, BPMN, HTML, CSV pendamping; artefak asli tersebut belum diaudit ulang dalam pekerjaan ini. Jangan menjadikannya kontrak V3 tanpa verifikasi dan revisi.
+`AGENTS.md` (root) dan `docs/OPERATIONS.md` kini tersedia; status pekerjaan aktual per paket dicatat di `docs/IMPLEMENTATION_STATUS.md`. V2 menyebut OpenAPI, SQL, BPMN, HTML, CSV pendamping; artefak asli tersebut belum diaudit ulang dalam pekerjaan ini. Jangan menjadikannya kontrak V3 tanpa verifikasi dan revisi.
 
 Jika ada konflik, ikuti otoritas dokumen per domain; catat ADR dan dampak terhadap PRD/test IDs. Jangan memutuskan perubahan lingkup diam-diam. Seluruh estimasi waktu dan work package di sini adalah usulan perencanaan, bukan hasil pengukuran produktivitas tim.
 
