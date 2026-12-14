@@ -1,12 +1,17 @@
 coordinate,scopes,pom_license
 androidx.activity:activity-compose:1.13.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.activity:activity-ktx:1.13.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
+androidx.activity:activity:1.0.0,R1-runtime,"The Apache Software License, Version 2.0"
 androidx.activity:activity:1.13.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
+androidx.annotation:annotation-experimental:1.4.1,R1-test,"The Apache Software License, Version 2.0"
 androidx.annotation:annotation-experimental:1.5.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.annotation:annotation-jvm:1.10.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
+androidx.annotation:annotation-jvm:1.9.1,R1-runtime,"The Apache Software License, Version 2.0"
 androidx.annotation:annotation:1.10.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
+androidx.annotation:annotation:1.9.1,R1-runtime,"The Apache Software License, Version 2.0"
 androidx.appcompat:appcompat-resources:1.7.1,OSS01,"The Apache Software License, Version 2.0"
 androidx.arch.core:core-common:2.2.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
+androidx.arch.core:core-runtime:2.1.0,R1-test,"The Apache Software License, Version 2.0"
 androidx.arch.core:core-runtime:2.2.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.autofill:autofill:1.0.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.collection:collection-jvm:1.5.0,OSS02,"The Apache Software License, Version 2.0"
@@ -65,6 +70,7 @@ androidx.core:core-ktx:1.19.1,OSS01 OSS02,"The Apache Software License, Version 
 androidx.core:core-remoteviews:1.1.0,OSS01,"The Apache Software License, Version 2.0"
 androidx.core:core-splashscreen:1.2.0,OSS01,"The Apache Software License, Version 2.0"
 androidx.core:core-viewtree:1.0.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
+androidx.core:core:1.12.0,R1-runtime,"The Apache Software License, Version 2.0"
 androidx.core:core:1.19.1,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.customview:customview-poolingcontainer:1.0.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.customview:customview:1.0.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
@@ -85,6 +91,7 @@ androidx.datastore:datastore:1.3.0,OSS01,"The Apache Software License, Version 2
 androidx.documentfile:documentfile:1.1.0,OSS01,"The Apache Software License, Version 2.0"
 androidx.emoji2:emoji2:1.4.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.exifinterface:exifinterface:1.4.2,OSS01,"The Apache Software License, Version 2.0"
+androidx.fragment:fragment:1.1.0,R1-runtime,"The Apache Software License, Version 2.0"
 androidx.fragment:fragment:1.5.1,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.glance:glance-appwidget-external-protobuf:1.2.0,OSS01,BSD-3-Clause
 androidx.glance:glance-appwidget-proto:1.2.0,OSS01,"The Apache Software License, Version 2.0"
@@ -101,9 +108,12 @@ androidx.interpolator:interpolator:1.0.0,OSS01 OSS02,"The Apache Software Licens
 androidx.lifecycle:lifecycle-common-java8:2.11.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.lifecycle:lifecycle-common-jvm:2.11.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.lifecycle:lifecycle-common:2.11.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
+androidx.lifecycle:lifecycle-common:2.6.2,R1-runtime,"The Apache Software License, Version 2.0"
 androidx.lifecycle:lifecycle-livedata-core-ktx:2.11.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.lifecycle:lifecycle-livedata-core:2.11.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
+androidx.lifecycle:lifecycle-livedata-core:2.6.2,R1-runtime,"The Apache Software License, Version 2.0"
 androidx.lifecycle:lifecycle-livedata:2.11.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
+androidx.lifecycle:lifecycle-livedata:2.6.2,R1-runtime,"The Apache Software License, Version 2.0"
 androidx.lifecycle:lifecycle-process:2.11.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.lifecycle:lifecycle-runtime-android:2.11.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.lifecycle:lifecycle-runtime-compose-android:2.11.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
@@ -111,7 +121,9 @@ androidx.lifecycle:lifecycle-runtime-compose:2.11.0,OSS01 OSS02,"The Apache Soft
 androidx.lifecycle:lifecycle-runtime-ktx-android:2.11.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.lifecycle:lifecycle-runtime-ktx:2.11.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.lifecycle:lifecycle-runtime:2.11.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
+androidx.lifecycle:lifecycle-runtime:2.6.2,R1-runtime,"The Apache Software License, Version 2.0"
 androidx.lifecycle:lifecycle-service:2.11.0,OSS01,"The Apache Software License, Version 2.0"
+androidx.lifecycle:lifecycle-service:2.6.2,R1-runtime,"The Apache Software License, Version 2.0"
 androidx.lifecycle:lifecycle-viewmodel-android:2.11.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.lifecycle:lifecycle-viewmodel-compose-android:2.11.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
@@ -121,6 +133,7 @@ androidx.lifecycle:lifecycle-viewmodel-navigation3:2.11.0,OSS02,"The Apache Soft
 androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.11.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.lifecycle:lifecycle-viewmodel-savedstate:2.11.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.lifecycle:lifecycle-viewmodel:2.11.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
+androidx.lifecycle:lifecycle-viewmodel:2.6.2,R1-runtime,"The Apache Software License, Version 2.0"
 androidx.loader:loader:1.0.0,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.navigation3:navigation3-runtime-android:1.2.0,OSS02,"The Apache Software License, Version 2.0"
 androidx.navigation3:navigation3-runtime:1.2.0,OSS02,"The Apache Software License, Version 2.0"
@@ -142,11 +155,17 @@ androidx.navigationevent:navigationevent:1.1.1,OSS02,"The Apache Software Licens
 androidx.navigationevent:navigationevent:1.1.2,OSS01,"The Apache Software License, Version 2.0"
 androidx.palette:palette-ktx:1.1.0,OSS01,"The Apache Software License, Version 2.0"
 androidx.palette:palette:1.1.0,OSS01,"The Apache Software License, Version 2.0"
+androidx.profileinstaller:profileinstaller:1.3.0,R1-runtime,"The Apache Software License, Version 2.0"
 androidx.profileinstaller:profileinstaller:1.4.0,OSS02,"The Apache Software License, Version 2.0"
 androidx.profileinstaller:profileinstaller:1.4.1,OSS01,"The Apache Software License, Version 2.0"
 androidx.room:room-common-jvm:2.8.5,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.room:room-common:2.8.5,OSS01 OSS02,"The Apache Software License, Version 2.0"
+androidx.room:room-compiler-processing:2.8.5,R1-ksp,"The Apache Software License, Version 2.0"
+androidx.room:room-compiler:2.8.5,R1-ksp,"The Apache Software License, Version 2.0"
+androidx.room:room-external-antlr:2.8.5,R1-ksp,BSD-3-Clause
 androidx.room:room-ktx:2.8.5,OSS01 OSS02,"The Apache Software License, Version 2.0"
+androidx.room:room-migration-jvm:2.8.5,R1-ksp,"The Apache Software License, Version 2.0"
+androidx.room:room-migration:2.8.5,R1-ksp,"The Apache Software License, Version 2.0"
 androidx.room:room-runtime-android:2.8.5,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.room:room-runtime:2.8.5,OSS01 OSS02,"The Apache Software License, Version 2.0"
 androidx.savedstate:savedstate-android:1.4.0,OSS02,"The Apache Software License, Version 2.0"
@@ -157,6 +176,7 @@ androidx.savedstate:savedstate-compose:1.4.0,OSS02,"The Apache Software License,
 androidx.savedstate:savedstate-compose:1.5.0,OSS01,"The Apache Software License, Version 2.0"
 androidx.savedstate:savedstate-ktx:1.4.0,OSS02,"The Apache Software License, Version 2.0"
 androidx.savedstate:savedstate-ktx:1.5.0,OSS01,"The Apache Software License, Version 2.0"
+androidx.savedstate:savedstate:1.0.0,R1-runtime,"The Apache Software License, Version 2.0"
 androidx.savedstate:savedstate:1.4.0,OSS02,"The Apache Software License, Version 2.0"
 androidx.savedstate:savedstate:1.5.0,OSS01,"The Apache Software License, Version 2.0"
 androidx.security:security-crypto:1.1.0,OSS01,"The Apache Software License, Version 2.0"
@@ -167,6 +187,7 @@ androidx.sqlite:sqlite:2.6.2,OSS01 OSS02,"The Apache Software License, Version 2
 androidx.startup:startup-runtime:1.1.1,OSS02,"The Apache Software License, Version 2.0"
 androidx.startup:startup-runtime:1.2.0,OSS01,"The Apache Software License, Version 2.0"
 androidx.tracing:tracing-android:2.0.1,OSS01,"The Apache Software License, Version 2.0"
+androidx.tracing:tracing-ktx:1.2.0,R1-runtime,"The Apache Software License, Version 2.0"
 androidx.tracing:tracing-ktx:2.0.1,OSS01,"The Apache Software License, Version 2.0"
 androidx.tracing:tracing:1.2.0,OSS02,"The Apache Software License, Version 2.0"
 androidx.tracing:tracing:2.0.1,OSS01,"The Apache Software License, Version 2.0"
@@ -228,8 +249,14 @@ com.android.tools:sdklib:32.4.1,tool,"The Apache Software License, Version 2.0"
 com.android:signflinger:9.4.1,tool,"The Apache Software License, Version 2.0"
 com.android:zipflinger:9.4.1,tool,"The Apache Software License, Version 2.0"
 com.google.accompanist:accompanist-drawablepainter:0.37.3,OSS01,"The Apache Software License, Version 2.0"
+com.google.android.gms:play-services-base:18.9.0,R1-runtime,Android Software Development Kit License
+com.google.android.gms:play-services-basement:18.9.0,R1-runtime,Android Software Development Kit License
+com.google.android.gms:play-services-location:21.4.0,R1-runtime,Android Software Development Kit License
+com.google.android.gms:play-services-tasks:18.4.0,R1-runtime,Android Software Development Kit License
 com.google.auto.value:auto-value-annotations:1.6.2,tool,Apache 2.0
+com.google.auto.value:auto-value-annotations:1.6.3,R1-ksp,undeclared in POM
 com.google.auto.value:auto-value-parent:1.6.2,metadata,Apache 2.0
+com.google.auto:auto-common:1.2.1,R1-ksp,Apache 2.0
 com.google.auto:auto-parent:6,metadata,Apache 2.0
 com.google.code.findbugs:jsr305:3.0.2,OSS01 OSS02 tool,"The Apache Software License, Version 2.0"
 com.google.code.gson:gson-parent:2.11.0,metadata,Apache-2.0
@@ -242,6 +269,8 @@ com.google.dagger:dagger:2.28.3,tool,Apache 2.0
 com.google.dagger:dagger:2.60.1,OSS01 OSS02,Apache 2.0
 com.google.dagger:hilt-android:2.60.1,OSS01 OSS02,Apache 2.0
 com.google.dagger:hilt-core:2.60.1,OSS01 OSS02,Apache 2.0
+com.google.devtools.ksp:symbol-processing-api:2.0.10-1.0.24,R1-ksp,"The Apache License, Version 2.0"
+com.google.devtools.ksp:symbol-processing-api:2.3.15,R1-ksp,"The Apache License, Version 2.0"
 com.google.errorprone:error_prone_annotations:2.18.0,metadata,Apache 2.0
 com.google.errorprone:error_prone_annotations:2.27.0,metadata,Apache 2.0
 com.google.errorprone:error_prone_annotations:2.3.1,metadata,Apache 2.0
@@ -267,6 +296,7 @@ com.google.protobuf:protobuf-java:3.25.5,tool,BSD-3-Clause
 com.google.protobuf:protobuf-parent:3.25.5,metadata,BSD-3-Clause
 com.google.zxing:core:3.4.1,OSS01,"The Apache Software License, Version 2.0"
 com.googlecode.juniversalchardet:juniversalchardet:1.0.3,tool,Mozilla Public License 1.1 (MPL 1.1)
+com.intellij:annotations:12.0,R1-ksp,Apache License 2
 com.journeyapps:zxing-android-embedded:4.3.0,OSS01,"The Apache License, Version 2.0"
 com.mikepenz:multiplatform-markdown-renderer-android:0.46.0,OSS01,Apache-2.0
 com.mikepenz:multiplatform-markdown-renderer-m3-android:0.46.0,OSS01,Apache-2.0
@@ -280,6 +310,9 @@ com.squareup.retrofit2:converter-gson:3.0.0,OSS01,"The Apache Software License, 
 com.squareup.retrofit2:retrofit:3.0.0,OSS01,"The Apache Software License, Version 2.0"
 com.squareup:javapoet:1.13.0,tool,Apache 2.0
 com.squareup:javawriter:2.5.0,tool,Apache 2.0
+com.squareup:kotlinpoet-javapoet:2.0.0,R1-ksp,"The Apache Software License, Version 2.0"
+com.squareup:kotlinpoet-jvm:2.0.0,R1-ksp,"The Apache Software License, Version 2.0"
+com.squareup:kotlinpoet:2.0.0,R1-ksp,"The Apache Software License, Version 2.0"
 com.sun.activation:all:1.2.1,metadata,EDL 1.0
 com.sun.istack:istack-commons-runtime:3.0.8,tool,Eclipse Distribution License - v 1.0
 com.sun.istack:istack-commons:3.0.8,metadata,Eclipse Distribution License - v 1.0
@@ -289,6 +322,7 @@ com.sun.xml.bind.mvn:jaxb-txw-parent:2.3.2,metadata,Eclipse Distribution License
 com.sun.xml.bind:jaxb-bom-ext:2.3.2,metadata,"Eclipse Public License v. 2.0 | GNU General Public License, version 2 with the GNU Classpath Exception"
 com.sun.xml.fastinfoset:FastInfoset:1.2.16,tool,"Apache License, Version 2.0 | Eclipse Distribution License - v 1.0"
 com.sun.xml.fastinfoset:fastinfoset-project:1.2.16,metadata,"Apache License, Version 2.0 | Eclipse Distribution License - v 1.0"
+commons-codec:commons-codec:1.15,R1-ksp,undeclared in POM
 commons-codec:commons-codec:1.17.1,tool,Apache-2.0
 commons-io:commons-io:2.16.1,tool,Apache-2.0
 commons-logging:commons-logging:1.2,tool,"The Apache Software License, Version 2.0"
@@ -309,6 +343,7 @@ jakarta.inject:jakarta.inject-api:2.0.1,OSS01 OSS02,"The Apache Software License
 jakarta.xml.bind:jakarta.xml.bind-api-parent:2.3.2,metadata,Eclipse Distribution License - v 1.0
 jakarta.xml.bind:jakarta.xml.bind-api:2.3.2,tool,Eclipse Distribution License - v 1.0
 javax.inject:javax.inject:1,OSS01 OSS02 tool,"The Apache Software License, Version 2.0"
+junit:junit:4.13.2,R1-test,Eclipse Public License 1.0
 net.java.dev.jna:jna-platform:5.6.0,tool,"Apache License v2.0 | LGPL, version 2.1"
 net.java.dev.jna:jna:5.6.0,tool,"Apache License v2.0 | LGPL, version 2.1"
 net.sf.jopt-simple:jopt-simple:4.9,tool,The MIT License
@@ -347,6 +382,7 @@ org.eclipse.ee4j:project:1.0.5,metadata,"Eclipse Public License v. 2.0 | GNU Gen
 org.glassfish.jaxb:jaxb-bom:2.3.2,metadata,"Eclipse Public License v. 2.0 | GNU General Public License, version 2 with the GNU Classpath Exception"
 org.glassfish.jaxb:jaxb-runtime:2.3.2,tool,Eclipse Distribution License - v 1.0
 org.glassfish.jaxb:txw2:2.3.2,tool,Eclipse Distribution License - v 1.0
+org.hamcrest:hamcrest-core:1.3,R1-test,undeclared in POM
 org.jdom:jdom2:2.0.6.1,tool,Similar to Apache License but with the acknowledgment clause removed
 org.jetbrains.androidx.lifecycle:lifecycle-common:2.9.6,OSS01,"The Apache Software License, Version 2.0"
 org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.9.6,OSS01,"The Apache Software License, Version 2.0"
@@ -402,8 +438,10 @@ org.jetbrains.kotlin:kotlin-gradle-plugin-idea:2.4.20,tool,Apache-2.0
 org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20,tool,Apache-2.0
 org.jetbrains.kotlin:kotlin-gradle-plugins-bom:2.4.20,metadata,Apache-2.0
 org.jetbrains.kotlin:kotlin-klib-commonizer-api:2.4.20,tool,Apache-2.0
+org.jetbrains.kotlin:kotlin-metadata-jvm:2.2.0,R1-ksp,"The Apache License, Version 2.0"
 org.jetbrains.kotlin:kotlin-native-utils:2.4.20,tool,Apache-2.0
 org.jetbrains.kotlin:kotlin-reflect:1.6.10,tool,"The Apache License, Version 2.0"
+org.jetbrains.kotlin:kotlin-reflect:2.0.10,R1-ksp,"The Apache License, Version 2.0"
 org.jetbrains.kotlin:kotlin-reflect:2.2.10,tool,"The Apache License, Version 2.0"
 org.jetbrains.kotlin:kotlin-reflect:2.4.10,tool,Apache-2.0
 org.jetbrains.kotlin:kotlin-script-runtime:2.4.0,tool,Apache-2.0
@@ -411,7 +449,9 @@ org.jetbrains.kotlin:kotlin-script-runtime:2.4.20,tool,Apache-2.0
 org.jetbrains.kotlin:kotlin-stdlib-common:2.4.21,OSS01,Apache-2.0
 org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.2.10,tool,"The Apache License, Version 2.0"
 org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.2.10,tool,"The Apache License, Version 2.0"
+org.jetbrains.kotlin:kotlin-stdlib:2.2.0,R1-ksp,"The Apache License, Version 2.0"
 org.jetbrains.kotlin:kotlin-stdlib:2.2.10,tool,"The Apache License, Version 2.0"
+org.jetbrains.kotlin:kotlin-stdlib:2.3.20,R1-ksp,Apache-2.0
 org.jetbrains.kotlin:kotlin-stdlib:2.4.0,tool,Apache-2.0
 org.jetbrains.kotlin:kotlin-stdlib:2.4.10,tool,Apache-2.0
 org.jetbrains.kotlin:kotlin-stdlib:2.4.20,OSS02 app,Apache-2.0
@@ -432,14 +472,21 @@ org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.0,tool,"The Apache Softwar
 org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0,tool,"The Apache Software License, Version 2.0"
 org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0,OSS01 OSS02,Apache-2.0
 org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0,metadata,"The Apache Software License, Version 2.0"
+org.jetbrains.kotlinx:kotlinx-coroutines-test-jvm:1.11.0,R1-test,Apache-2.0
+org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0,R1-test,Apache-2.0
 org.jetbrains.kotlinx:kotlinx-serialization-bom:1.11.0,OSS02,Apache-2.0
 org.jetbrains.kotlinx:kotlinx-serialization-bom:1.7.3,OSS01,"The Apache Software License, Version 2.0"
+org.jetbrains.kotlinx:kotlinx-serialization-bom:1.8.1,R1-ksp,Apache-2.0
 org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.11.0,OSS02,Apache-2.0
 org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.7.3,OSS01,"The Apache Software License, Version 2.0"
+org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.8.1,R1-ksp,Apache-2.0
 org.jetbrains.kotlinx:kotlinx-serialization-core:1.11.0,OSS02,Apache-2.0
 org.jetbrains.kotlinx:kotlinx-serialization-core:1.7.3,OSS01,"The Apache Software License, Version 2.0"
+org.jetbrains.kotlinx:kotlinx-serialization-core:1.8.1,R1-ksp,Apache-2.0
 org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.11.0,OSS02,Apache-2.0
+org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.8.1,R1-ksp,Apache-2.0
 org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0,OSS02,Apache-2.0
+org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1,R1-ksp,Apache-2.0
 org.jetbrains:annotations:13.0,app,"The Apache Software License, Version 2.0"
 org.jetbrains:annotations:23.0.0,OSS01 OSS02 tool,"The Apache Software License, Version 2.0"
 org.jetbrains:markdown-jvm:0.7.17,OSS01,"The Apache Software License, Version 2.0"
@@ -466,3 +513,4 @@ org.slf4j:slf4j-parent:1.7.30,metadata,MIT License
 org.sonatype.oss:oss-parent:7,metadata,undeclared in POM
 org.sonatype.oss:oss-parent:9,metadata,undeclared in POM
 org.tensorflow:tensorflow-lite-metadata:0.2.0,tool,"The Apache Software License, Version 2.0"
+org.xerial:sqlite-jdbc:3.41.2.2,R1-ksp,"The Apache Software License, Version 2.0"

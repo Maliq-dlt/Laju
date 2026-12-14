@@ -13,6 +13,13 @@ buildscript {
 
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
+}
+
+room {
+    // Exported schemas are reviewed in git; every version bump needs a tested migration.
+    schemaDirectory("$projectDir/schemas")
 }
 
 android {
@@ -46,8 +53,20 @@ dependencyLocking {
 }
 
 dependencies {
+    implementation(libs.room.runtime)
+    ksp(libs.room.compiler)
+    implementation(libs.coroutines.android)
+    implementation(libs.work.runtime)
+    implementation(libs.play.services.location)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.coroutines.test)
+
     constraints {
-        libs.bundles.toolFixes.get().forEach { add("androidLintTool", it) }
+        libs.bundles.toolFixes.get().forEach {
+            add("androidLintTool", it)
+            add("ksp", it) // Room compiler classpath gets the same security floor (build-time only)
+        }
         add("androidLintTool", libs.httpclient)
     }
 }

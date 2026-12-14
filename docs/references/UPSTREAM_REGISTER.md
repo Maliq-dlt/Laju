@@ -19,3 +19,10 @@
 | `jose` | `6.3.1` | MIT | Supabase Edge Functions | Frozen in `supabase/deno.lock`; used for strict ES256 JWKS verification. |
 | `postgres` (Postgres.js) | `4.3.0` | Unlicense | Supabase Edge Functions | Frozen in `supabase/deno.lock`; transaction pooler compatible (`prepare: false`). |
 | Docker test images (`postgres`, `supabase/gotrue`, `postgrest/postgrest`) | Pinned by immutable SHA-256 digest in `supabase/tests/local.ts` | PostgreSQL / MIT / MIT | Local test only | Never shipped to APK or production. |
+| AndroidX Room (`room-runtime`, `room-compiler`) + Room Gradle plugin | `2.8.5` | Apache-2.0 (compiler bundles `room-external-antlr`, BSD-3-Clause, build-time only) | Android local DB (ARCHITECTURE §6.1) | Owner approved R1 data-layer libraries on 2026-12-14 ("lanjut"). Compiler runs through KSP `2.3.15`; KSP classpath gets the same `toolFixes` security floor as lint. Schema exported to `android/app/schemas/`. |
+| `kotlinx-coroutines-android` / `-test` | `1.11.0` | Apache-2.0 | Runtime / unit test | Same approval. Reducer runs on a single-parallelism dispatcher. |
+| AndroidX WorkManager (`work-runtime`) | `2.12.0` | Apache-2.0 | Outbox sync worker only (no GPS loop) | Same approval. Unique work per account file name. |
+| Google Play services Location (`play-services-location`) + `base`/`basement`/`tasks` | `21.4.0` (+ 18.9.0 / 18.9.0 / 18.4.0) | **Android Software Development Kit License (proprietary, not OSS)** | Fused Location Provider: the single GPS engine (baseline A-table) | No-cost SDK, requires Google Play services on device; non-GMS devices cannot record (documented limitation). No location upload: SDK only delivers fixes to the app process. |
+| JUnit 4 (+ `hamcrest-core 1.3`) | `4.13.2` | EPL-1.0 (+ BSD-3-Clause) | Unit test only | Never packaged into the APK. |
+
+Checksums for these artifacts were added to `verification-metadata.xml` with `--write-verification-metadata sha256` from Google Maven / Maven Central over HTTPS (trust on first use; no independent PGP check). Full transitive inventory with POM licenses: `evidence/references/dependencies.csv` (scopes `R1-runtime`, `R1-ksp`, `R1-test`).
