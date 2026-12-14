@@ -1,6 +1,12 @@
 # Adapted for LAJU from Android Architecture Templates, Apache-2.0.
 [versions]
 androidGradlePlugin = "9.4.1"
+ksp = "2.3.15"
+room = "2.8.5"
+coroutines = "1.11.0"
+work = "2.12.0"
+playServicesLocation = "21.4.0"
+junit = "4.13.2"
 
 [libraries]
 guava = "com.google.guava:guava:33.7.2-jre"
@@ -12,8 +18,21 @@ jose4j = "org.bitbucket.b_c:jose4j:0.9.6"
 kotlin-gradle = "org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20"
 httpclient = "org.apache.httpcomponents:httpclient:4.5.14"
 
+# Owner-approved runtime set (2026-12-14): Room, Coroutines, WorkManager, FLP, JUnit.
+room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
+room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+work-runtime = { module = "androidx.work:work-runtime", version.ref = "work" }
+play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "playServicesLocation" }
+junit = { module = "junit:junit", version.ref = "junit" }
+# Test-only: real org.json for JVM unit tests (android.jar ships stubs). Public Domain; never packaged in the APK.
+orgjson = "org.json:json:20260814"
+
 [bundles]
 toolFixes = ["guava", "commons-lang", "bcpkix", "bcprov"]
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "androidGradlePlugin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+room = { id = "androidx.room", version.ref = "room" }

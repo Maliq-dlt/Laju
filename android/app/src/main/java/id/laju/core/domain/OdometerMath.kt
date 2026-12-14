@@ -3,7 +3,6 @@ package id.laju.core.domain
 import id.laju.core.model.TripQuality
 import java.time.LocalDate
 import java.time.YearMonth
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToLong
@@ -14,8 +13,6 @@ object OdometerMath {
     const val MAX_VEHICLE_METERS: Long = 10_000_000_000L
     const val MAX_TRIP_DISTANCE_M: Int = 2_000_000
     const val MAX_TRIP_DURATION_S: Int = 86_400
-
-    private val idLocale: Locale = Locale.forLanguageTag("id-ID")
 
     // B01: single final rounding from high-precision Double accumulator.
     fun finalizeDistanceMeters(accumulatedMeters: Double): Long {
@@ -55,6 +52,19 @@ object OdometerMath {
     }
 
     // PRD §8.2 & FX08/FX09: calendar month addition clamped to month end (e.g. Jan 31 + 1m -> Feb 28/29).
+    /**
+     * Same rule as the server (idempotency.ts evaluateReminder): due when today's date in the cycle's zone
+     * is on or after the due date. False for a missing/invalid date or zone (never a guessed reminder).
+     */
+    fun isTimeDue(dueDate: String?, zone: String?, nowMs: Long): Boolean {
+        if (dueDate == null || zone == null) return false
+        return try {
+            !java.time.Instant.ofEpochMilli(nowMs).atZone(java.time.ZoneId.of(zone)).toLocalDate().isBefore(LocalDate.parse(dueDate))
+        } catch (_: java.time.DateTimeException) {
+            false
+        }
+    }
+
     fun addCalendarMonths(serviceDate: LocalDate, months: Int): LocalDate {
         require(months in 1..120) { "Interval months must be within 1..120" }
         val targetYm = YearMonth.of(serviceDate.year, serviceDate.monthValue).plusMonths(months.toLong())
@@ -79,28 +89,26 @@ object OdometerMath {
         return true
     }
 
-    // DESIGN §4.1: Indonesian display formatting without affecting integer meter business logic.
-    fun formatOdometerKm(meters: Long): String {
-        val km = meters / 1000L
-        return String.format(idLocale, "%,d km", km)
-    }
+    /** Whole kilometers for display; floored, so a panel never shows more than was driven. */
+    fun wholeKm(meters: Long): Long = meters / 1000L
 
-    // DESIGN §4.1 & FX07: 1..999 m shown in meters (never rounded to 0 km); 0 -> "Saatnya servis".
-    fun formatServiceCountdown(remainingM: Long?): String {
-        if (remainingM == null) return "Jadwal belum diatur"
-        if (remainingM == 0L) return "Saatnya servis"
-        if (remainingM > 0L) {
-            return if (remainingM < 1000L) {
-                "$remainingM m lagi"
-            } else {
-                String.format(idLocale, "%,d km lagi", remainingM / 1000L)
-            }
-        }
-        val overdue = abs(remainingM)
-        return if (overdue < 1000L) {
-            "Lewat $overdue m"
-        } else {
-            String.format(idLocale, "Lewat %,d km", overdue / 1000L)
-        }
+    // DESIGN §4.1 & FX07: 1..999 m stays in meters (never rounded to 0 km); 0 means service is due now.
+    // Display text lives in string resources (feature/DisplayText.kt), not in the domain.
+    fun serviceCountdown(remainingM: Long?): ServiceCountdown {
+        if (remainingM == null) return ServiceCountdown.NotScheduled
+        if (remainingM == 0L) return ServiceCountdown.Due
+        val m = abs(remainingM)
+        val unit = if (m < 1000L) DistanceUnit.M else DistanceUnit.KM
+        val amount = if (unit == DistanceUnit.M) m else m / 1000L
+        return if (remainingM > 0L) ServiceCountdown.Left(amount, unit) else ServiceCountdown.Overdue(amount, unit)
     }
+}
+
+enum class DistanceUnit { M, KM }
+
+sealed interface ServiceCountdown {
+    data object NotScheduled : ServiceCountdown
+    data object Due : ServiceCountdown
+    data class Left(val amount: Long, val unit: DistanceUnit) : ServiceCountdown
+    data class Overdue(val amount: Long, val unit: DistanceUnit) : ServiceCountdown
 }

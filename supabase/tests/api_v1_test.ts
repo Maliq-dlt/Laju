@@ -14,8 +14,12 @@ async function applyMigrations(admin: postgres.Sql) {
   const m1 = await Deno.readTextFile(
     new URL("../migrations/20261214000001_laju_core.sql", import.meta.url),
   );
+  const m2 = await Deno.readTextFile(
+    new URL("../migrations/20261215000000_account_purge.sql", import.meta.url),
+  );
   await admin.unsafe(m0);
   await admin.unsafe(m1);
+  await admin.unsafe(m2);
 }
 
 Deno.test("R3 • LAJU API v1 business invariants, FX01-FX11, reauth, concurrency and security", async (t) => {
@@ -144,6 +148,15 @@ Deno.test("R3 • LAJU API v1 business invariants, FX01-FX11, reauth, concurrenc
     assert.equal(r.json.account_status, "ACTIVE");
     assert.equal(r.json.api_version, "v1");
     assert.equal(r.json.schema_version, 1);
+  });
+
+  await t.step("Routing • gateway mount prefixes reach the same route", async () => {
+    for (const path of ["/api-v1/v1/me", "/functions/v1/api-v1/v1/me", "/v1/me/"]) {
+      const r = await callApi("GET", path, userA.bearer);
+      assert.equal(r.status, 200, path);
+      assert.equal(r.json.owner_id, userA.id);
+    }
+    assert.equal((await callApi("GET", "/functions/v1/v1/me", userA.bearer)).status, 404);
   });
 
   await t.step(
@@ -852,6 +865,26 @@ Deno.test("R3 • LAJU API v1 business invariants, FX01-FX11, reauth, concurrenc
       assert.equal(r3.json.error.code, "RATE_LIMITED");
       assert.ok(Number(r3.headers.get("Retry-After")) >= 1);
 
+      // B owns real business data so the purge below must cascade through every table.
+      const bVehicleId = crypto.randomUUID();
+      const bVehicle = await callApi(
+        "POST",
+        "/v1/vehicles",
+        userB.bearer,
+        {
+          event_id: crypto.randomUUID(),
+          vehicle_id: bVehicleId,
+          type: "CAR",
+          alias: "Mobil B",
+          initial_panel_m: 5_000_000,
+          observed_at: "2026-12-14T00:00:00Z",
+          source_id: crypto.randomUUID(),
+          anchor_id: crypto.randomUUID(),
+        },
+        crypto.randomUUID(),
+      );
+      assert.equal(bVehicle.status, 201);
+
       // 4) Account deletion requires valid ACCOUNT_DELETION reauth proof, blocks business routes, keeps status readable.
       const delProof = await getReauthProof(userB, "ACCOUNT_DELETION");
       const delId = crypto.randomUUID();
@@ -898,6 +931,76 @@ Deno.test("R3 • LAJU API v1 business invariants, FX01-FX11, reauth, concurrenc
       assert.equal(serializedLogs.includes(userA.password), false);
       assert.equal(serializedLogs.includes(userA.email), false);
       assert.equal(serializedLogs.includes("Bengkel resmi"), false);
+
+      // 7) F13/U50 purge: operator-only, B's data gone, A untouched, idempotent, then identity + confirm.
+      const countFor = async (owner: string) => {
+        const [r] = await admin`
+          select
+            (select count(*)::int from laju_private.vehicles where owner_id = ${owner}::uuid) as vehicles,
+            (select count(*)::int from laju_private.events where owner_id = ${owner}::uuid) as events,
+            (select count(*)::int from laju_private.sources where owner_id = ${owner}::uuid) as sources,
+            (select count(*)::int from laju_private.request_receipts where owner_id = ${owner}::uuid)
+              as receipts`;
+        return r;
+      };
+      const aBefore = await countFor(userA.id);
+      assert.ok((await countFor(userB.id)).events > 0);
+
+      await assert.rejects(
+        runtimeSql`select * from laju_private.purge_deleting_account(${userB.id}::uuid)`,
+        { code: "42501" },
+      );
+      await assert.rejects(
+        admin`select * from laju_private.purge_deleting_account(${userA.id}::uuid)`,
+        /not marked for deletion/,
+      );
+      await assert.rejects(
+        admin`select * from laju_private.confirm_account_deletion(${userB.id}::uuid)`,
+        /Purge business data first/,
+      );
+
+      const [purged] = await admin`select * from laju_private.purge_pending_account_deletions(10)`;
+      assert.equal(purged.status, "DATA_PURGED");
+      assert.equal(purged.deletion_id, delId);
+      assert.equal(purged.purged_vehicles, 1);
+      assert.deepEqual(await countFor(userB.id), {
+        vehicles: 0,
+        events: 0,
+        sources: 0,
+        receipts: 0,
+      });
+      assert.deepEqual(await countFor(userA.id), aBefore);
+
+      const [again] =
+        await admin`select * from laju_private.purge_deleting_account(${userB.id}::uuid)`;
+      assert.equal(again.status, "DATA_PURGED");
+      assert.equal(again.purged_vehicles, 0);
+      const purgedStatus = await callApi("GET", "/v1/account/deletion", userB.bearer);
+      assert.equal(purgedStatus.json.status, "DATA_PURGED");
+
+      await assert.rejects(
+        admin`select * from laju_private.confirm_account_deletion(${userB.id}::uuid)`,
+        /Auth identity still exists/,
+      );
+      const delUser = await fetch(issuer + "/admin/users/" + userB.id, {
+        method: "DELETE",
+        headers: { Authorization: "Bearer " + operator },
+        redirect: "error",
+        signal: AbortSignal.timeout(5000),
+      });
+      await delUser.body?.cancel();
+      assert.equal(delUser.ok, true);
+      const [confirmed] =
+        await admin`select * from laju_private.confirm_account_deletion(${userB.id}::uuid)`;
+      assert.equal(confirmed.status, "CONFIRMED");
+
+      // Tombstone: a token issued before deletion still cannot mutate or read business data.
+      const stale = await callApi("GET", "/v1/vehicles", userB.bearer);
+      assert.ok(stale.status === 401 || stale.status === 403);
+      await assert.rejects(
+        admin`insert into laju_private.accounts (owner_id) values (${crypto.randomUUID()}::uuid)`,
+        /existing Auth identity/,
+      );
     },
   );
 });

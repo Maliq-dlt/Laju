@@ -156,3 +156,6 @@ sealed class ApiOutcome<out T> {
     data class Success<T>(val data: T) : ApiOutcome<T>()
     data class Failure(val error: ApiErrorEnvelope) : ApiOutcome<Nothing>()
 }
+
+/** One page of a list endpoint; pass [nextCursor] back to fetch the next page (null = last page). */
+data class Page<T>(val items: List<T>, val nextCursor: String?)

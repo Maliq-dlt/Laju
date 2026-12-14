@@ -1,5 +1,6 @@
 package id.laju.core.domain
 
+import id.laju.core.model.Page
 import id.laju.core.model.AccountInfo
 import id.laju.core.model.AdjustmentRecord
 import id.laju.core.model.ApiOutcome
@@ -14,7 +15,7 @@ import id.laju.core.model.VehicleSnapshot
 // Feature layers depend only on these contracts, never on HTTP or Room DAOs directly.
 
 interface VehicleRepository {
-    fun listVehicles(limit: Int = 50, cursor: String? = null): ApiOutcome<List<VehicleSnapshot>>
+    fun listVehicles(limit: Int = 50, cursor: String? = null): ApiOutcome<Page<VehicleSnapshot>>
     fun getVehicle(vehicleId: String): ApiOutcome<VehicleSnapshot>
     fun listReminders(vehicleId: String): ApiOutcome<Pair<ReminderSummary?, List<ReminderSummary>>>
     fun listServices(vehicleId: String): ApiOutcome<List<ServiceRecord>>
@@ -22,12 +23,7 @@ interface VehicleRepository {
 }
 
 interface TripRepository {
-    fun listTrips(vehicleId: String, limit: Int = 50, cursor: String? = null): ApiOutcome<List<TripSummary>>
-    fun submitTrip(
-        vehicleId: String,
-        trip: TripSummary,
-        idempotencyKey: String,
-    ): ApiOutcome<Long>
+    fun listTrips(vehicleId: String, limit: Int = 50, cursor: String? = null): ApiOutcome<Page<TripSummary>>
 }
 
 interface SyncCoordinator {

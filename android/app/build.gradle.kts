@@ -13,6 +13,13 @@ buildscript {
 
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
+}
+
+room {
+    // Exported schemas are reviewed in git; every version bump needs a tested migration.
+    schemaDirectory("$projectDir/schemas")
 }
 
 android {
@@ -25,6 +32,15 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1"
+        // Backend endpoint from ~/.gradle/gradle.properties or -P flags; never committed. Empty = local-only.
+        // The publishable (anon) key is public by design; protection comes from RLS + closed signup.
+        fun prop(name: String) = providers.gradleProperty(name).getOrElse("").replace("\"", "")
+        buildConfigField("String", "SUPABASE_URL", "\"${prop("laju.supabaseUrl")}\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${prop("laju.supabasePublishableKey")}\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {
@@ -46,8 +62,21 @@ dependencyLocking {
 }
 
 dependencies {
+    implementation(libs.room.runtime)
+    ksp(libs.room.compiler)
+    implementation(libs.coroutines.android)
+    implementation(libs.work.runtime)
+    implementation(libs.play.services.location)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.coroutines.test)
+    testImplementation(libs.orgjson)
+
     constraints {
-        libs.bundles.toolFixes.get().forEach { add("androidLintTool", it) }
+        libs.bundles.toolFixes.get().forEach {
+            add("androidLintTool", it)
+            add("ksp", it) // Room compiler classpath gets the same security floor (build-time only)
+        }
         add("androidLintTool", libs.httpclient)
     }
 }

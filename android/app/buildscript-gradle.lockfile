@@ -3,6 +3,8 @@
 # This file is expected to be part of source control.
 androidx.databinding:databinding-common:9.4.1=classpath
 androidx.databinding:databinding-compiler-common:9.4.1=classpath
+androidx.room:androidx.room.gradle.plugin:2.8.5=classpath
+androidx.room:room-gradle-plugin:2.8.5=classpath
 com.android.application:com.android.application.gradle.plugin:9.4.1=classpath
 com.android.databinding:baseLibrary:9.4.1=classpath
 com.android.tools.analytics-library:crash:32.4.1=classpath
@@ -42,6 +44,10 @@ com.google.code.findbugs:jsr305:3.0.2=classpath
 com.google.code.gson:gson:2.11.0=classpath
 com.google.crypto.tink:tink:1.7.0=classpath
 com.google.dagger:dagger:2.28.3=classpath
+com.google.devtools.ksp:com.google.devtools.ksp.gradle.plugin:2.3.15=classpath
+com.google.devtools.ksp:symbol-processing-api:2.3.15=classpath
+com.google.devtools.ksp:symbol-processing-common-deps:2.3.15=classpath
+com.google.devtools.ksp:symbol-processing-gradle-plugin:2.3.15=classpath
 com.google.errorprone:error_prone_annotations:2.50.0=classpath
 com.google.flatbuffers:flatbuffers-java:1.12.0=classpath
 com.google.guava:failureaccess:1.0.3=classpath
