@@ -1,0 +1,46 @@
+# LAJU CI — read-only, no production secrets, full commit SHA action pins (SECURITY §8.3, ROADMAP R0.4).
+name: CI
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Supabase Edge & PostgreSQL RLS/API tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: denoland/setup-deno@909cc5acb0fdd60627fb858598759246509fa755 # v2.0.2
+        with:
+          deno-version: v2.9.9
+
+      - name: Pull pinned local test images
+        run: |
+          docker pull postgres@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+          docker pull supabase/gotrue@sha256:ba8c0c82c574756c835c696df2a2c698020cc408a42034013d3712e34de7964d
+          docker pull postgrest/postgrest@sha256:c7cd7e265a85b05248abf53f4473fcec7e327c282d0bd0cf60f1551996d09fcf
+
+      - name: Format, lint, type-check, and run PostgreSQL/GoTrue/PostgREST tests
+        working-directory: supabase
+        env:
+          DENO_NO_UPDATE_CHECK: "1"
+          DENO_NO_PROMPT: "1"
+        run: |
+          deno fmt --check
+          deno lint
+          deno check --frozen functions/api-v1/index.ts functions/_shared/owner.ts tests/isolation_test.ts tests/api_v1_test.ts
+          deno task test

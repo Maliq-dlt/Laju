@@ -155,9 +155,9 @@ abstract class SnapshotDao {
     @Upsert
     protected abstract suspend fun upsert(entity: VehicleSnapshotEntity)
 
-    /** Provisional reminders of a closed cycle are obsolete once the official snapshot moves on. */
-    @Query("DELETE FROM reminder_local WHERE vehicle_id = :vehicleId AND provisional = 1 AND (:activeCycleId IS NULL OR cycle_id <> :activeCycleId)")
-    protected abstract suspend fun deleteStaleProvisionalReminders(vehicleId: String, activeCycleId: String?)
+    /** Reminders of any closed/superseded cycle are obsolete once the official snapshot moves on. */
+    @Query("DELETE FROM reminder_local WHERE vehicle_id = :vehicleId AND (:activeCycleId IS NULL OR cycle_id <> :activeCycleId)")
+    protected abstract suspend fun deleteStaleReminders(vehicleId: String, activeCycleId: String?)
 
     @Query("SELECT * FROM reminder_local WHERE vehicle_id = :vehicleId AND cycle_id = :cycleId")
     protected abstract suspend fun reminder(vehicleId: String, cycleId: String): ReminderLocalEntity?
@@ -175,7 +175,7 @@ abstract class SnapshotDao {
         val current = get(entity.vehicleId)
         if (current != null && current.version > entity.version) return false
         upsert(entity)
-        deleteStaleProvisionalReminders(entity.vehicleId, entity.activeCycleId)
+        deleteStaleReminders(entity.vehicleId, entity.activeCycleId)
         if (official != null && official.cycleId == entity.activeCycleId && official.closedAtUtc == null) {
             val local = reminder(entity.vehicleId, official.cycleId)
             upsertReminder(
@@ -439,7 +439,10 @@ abstract class ProjectionDao {
     )
     abstract fun observeUncoveredMeters(vehicleId: String): Flow<Long>
 
-    @Query("SELECT * FROM reminder_local WHERE vehicle_id = :vehicleId")
+    @Query(
+        """SELECT r.* FROM reminder_local r JOIN vehicle_snapshot v ON v.vehicle_id = r.vehicle_id
+        WHERE r.vehicle_id = :vehicleId AND v.active_cycle_id = r.cycle_id""",
+    )
     abstract fun observeReminders(vehicleId: String): Flow<List<ReminderLocalEntity>>
 }
 
@@ -518,8 +521,8 @@ abstract class BackupDao {
         }
         insertTrips(plan.newTrips)
         insertOutbox(plan.newOutbox)
-        // A provisional reminder is only meaningful for the cycle that is still open after the merge.
-        insertReminders(plan.reminders.filter { !it.provisional || snapshot(it.vehicleId)?.activeCycleId == it.cycleId })
+        // Active-cycle reminders only: never resurrect a closed cycle's reminder from an older backup.
+        insertReminders(plan.reminders.filter { snapshot(it.vehicleId)?.activeCycleId == it.cycleId })
         return plan
     }
 }
