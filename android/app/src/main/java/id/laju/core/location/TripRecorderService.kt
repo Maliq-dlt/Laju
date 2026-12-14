@@ -44,6 +44,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 
 /** Production geodesic (TRACKING_ENGINE §4.1): Android's WGS84 ellipsoid. The only active engine. */
@@ -72,8 +74,12 @@ data class RecorderSnapshot(
 class TripRecorderService : Service() {
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val engine = Dispatchers.Default.limitedParallelism(1) // reducer runs strictly serially
+    private val engine = Dispatchers.Default.limitedParallelism(1)
     private val scope = CoroutineScope(SupervisorJob() + engine)
+
+    // limitedParallelism alone lets events interleave at suspension points (checkpoint writes);
+    // the fair mutex keeps reduce + effects of each event strictly in arrival order (TRACKING_ENGINE §3.1).
+    private val order = Mutex()
     private val reducer = Gps1Reducer(AndroidGeodesic)
 
     private var store: LocalTripStore? = null
@@ -92,7 +98,11 @@ class TripRecorderService : Service() {
         when (intent?.action) {
             ACTION_START -> {
                 // Foreground promotion must happen promptly after startForegroundService.
-                startInForeground()
+                if (!startInForeground()) {
+                    publish(RecorderSnapshot(lastOutcome = "permission_missing"))
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 val owner = intent.getStringExtra(EXTRA_OWNER)
                 val vehicle = intent.getStringExtra(EXTRA_VEHICLE)
                 scope.launch { begin(owner, vehicle) }
@@ -111,6 +121,8 @@ class TripRecorderService : Service() {
             return
         }
         val tripStore = LocalTripStore(env.database(owner))
+        // Any live session left in Room belongs to a dead process: turn it into a review item first (§9.2).
+        tripStore.recoverAfterProcessDeath(reducer)
         generation = SystemClock.elapsedRealtimeNanos()
         when (val r = tripStore.start(vehicle, generation, bootCount())) {
             is LocalTripStore.StartResult.Started -> {
@@ -161,7 +173,9 @@ class TripRecorderService : Service() {
         LocationServices.getFusedLocationProviderClient(this).requestLocationUpdates(request, cb, Looper.getMainLooper())
     }
 
-    private suspend fun dispatch(event: EngineEvent) {
+    private suspend fun dispatch(event: EngineEvent) = order.withLock { dispatchLocked(event) }
+
+    private suspend fun dispatchLocked(event: EngineEvent) {
         val current = state ?: return
         val s = session ?: return
         val tr = reducer.reduce(current, event)
@@ -232,7 +246,9 @@ class TripRecorderService : Service() {
 
     private fun bootCount() = Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, 0)
 
-    private fun startInForeground() {
+    /** False when the location permission is missing: Android 14+ throws instead of starting. */
+    private fun startInForeground(): Boolean {
+        if (!hasFinePermission()) return false
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, getString(R.string.recording_channel_name), NotificationManager.IMPORTANCE_LOW),
@@ -243,10 +259,17 @@ class TripRecorderService : Service() {
             .setSmallIcon(android.R.drawable.ic_menu_mylocation) // ponytail: swap for the approved Phosphor icon (R4.1)
             .setOngoing(true)
             .build()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            true
+        } catch (_: SecurityException) {
+            false
+        } catch (_: IllegalStateException) { // e.g. ForegroundServiceStartNotAllowedException from background
+            false
         }
     }
 
@@ -262,14 +285,21 @@ class TripRecorderService : Service() {
         val snapshot: StateFlow<RecorderSnapshot> = _snapshot.asStateFlow()
         private fun publish(s: RecorderSnapshot) { _snapshot.value = s }
 
-        /** Call from a visible screen after the owner taps Start (foreground-start restriction). */
-        fun start(context: Context, ownerId: String, vehicleId: String) {
+        /**
+         * Call from a visible screen after the owner taps Start (foreground-start restriction).
+         * Returns false without starting when precise location is not granted: ask for it first.
+         */
+        fun start(context: Context, ownerId: String, vehicleId: String): Boolean {
+            if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                return false
+            }
             context.startForegroundService(
                 Intent(context, TripRecorderService::class.java)
                     .setAction(ACTION_START)
                     .putExtra(EXTRA_OWNER, ownerId)
                     .putExtra(EXTRA_VEHICLE, vehicleId),
             )
+            return true
         }
 
         fun stop(context: Context) {

@@ -93,18 +93,28 @@ class OutboxDrainer(
     private suspend fun refresh(vehicleIds: Set<String>) {
         for (id in vehicleIds) {
             val outcome = withContext(Dispatchers.IO) { api.getVehicle(id) }
-            if (outcome is ApiOutcome.Success) db.snapshots().applyIfNewer(outcome.data.toEntity(nowIso()))
+            if (outcome is ApiOutcome.Success) db.snapshots().applyIfNewer(outcome.data.toEntity(nowMs()))
         }
     }
 
-    private fun nowIso() = java.time.Instant.ofEpochMilli(nowMs()).toString()
+    /** Pulls every garage snapshot into Room (pages through next_cursor). Returns false on any failure. */
+    suspend fun refreshGarage(maxPages: Int = 20): Boolean {
+        var cursor: String? = null
+        repeat(maxPages) {
+            val outcome = withContext(Dispatchers.IO) { api.listVehicles(cursor = cursor) }
+            if (outcome !is ApiOutcome.Success) return false
+            outcome.data.items.forEach { db.snapshots().applyIfNewer(it.toEntity(nowMs())) }
+            cursor = outcome.data.nextCursor ?: return true
+        }
+        return true
+    }
 
     companion object {
         const val LEASE_MS = 2 * 60 * 1000L // longer than connect + read timeouts
     }
 }
 
-fun VehicleSnapshot.toEntity(serverTime: String) = VehicleSnapshotEntity(
+fun VehicleSnapshot.toEntity(fetchedAtMs: Long) = VehicleSnapshotEntity(
     vehicleId = vehicleId,
     type = type.name,
     alias = alias,
@@ -118,7 +128,7 @@ fun VehicleSnapshot.toEntity(serverTime: String) = VehicleSnapshotEntity(
     activeCycleId = cycle?.cycleId,
     dueM = dueM,
     dueDate = dueDate,
-    serverTime = serverTime,
+    fetchedAtMs = fetchedAtMs,
 )
 
 class OutboxSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -127,7 +137,9 @@ class OutboxSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val env = LajuRuntime.sync ?: return Result.success() // no sign-in wiring yet: queue stays durable
         val db = env.database(ownerId)
         val api = LajuApiClient(env.apiBaseUrl, accessTokenProvider = { env.accessTokenFor(ownerId) })
-        val result = OutboxDrainer(db, api).drain()
+        val drainer = OutboxDrainer(db, api)
+        val result = drainer.drain()
+        if (!result.heldForAuth) drainer.refreshGarage() // keeps snapshots fresh so recording can start
         result.nextRetryAtMs?.let { at ->
             schedule(applicationContext, ownerId, delayMs = (at - System.currentTimeMillis()).coerceAtLeast(0))
         }

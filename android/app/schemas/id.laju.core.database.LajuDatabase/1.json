@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "626e40015ccff397e8ff69786690d529",
+    "identityHash": "2dd26eb6e8e75e1a80ecc9baa58891ff",
     "entities": [
       {
         "tableName": "vehicle_snapshot",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`vehicle_id` TEXT NOT NULL, `type` TEXT NOT NULL, `alias` TEXT NOT NULL, `version` INTEGER NOT NULL, `event_seq` INTEGER NOT NULL, `estimate_m` INTEGER NOT NULL, `anchor_id` TEXT NOT NULL, `anchor_panel_m` INTEGER NOT NULL, `anchor_effective_at` TEXT NOT NULL, `active_source_id` TEXT, `active_cycle_id` TEXT, `due_m` INTEGER, `due_date` TEXT, `server_time` TEXT NOT NULL, PRIMARY KEY(`vehicle_id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`vehicle_id` TEXT NOT NULL, `type` TEXT NOT NULL, `alias` TEXT NOT NULL, `version` INTEGER NOT NULL, `event_seq` INTEGER NOT NULL, `estimate_m` INTEGER NOT NULL, `anchor_id` TEXT NOT NULL, `anchor_panel_m` INTEGER NOT NULL, `anchor_effective_at` TEXT NOT NULL, `active_source_id` TEXT, `active_cycle_id` TEXT, `due_m` INTEGER, `due_date` TEXT, `fetched_at_ms` INTEGER NOT NULL, PRIMARY KEY(`vehicle_id`))",
         "fields": [
           {
             "fieldPath": "vehicleId",
@@ -83,9 +83,39 @@
             "affinity": "TEXT"
           },
           {
-            "fieldPath": "serverTime",
-            "columnName": "server_time",
+            "fieldPath": "fetchedAtMs",
+            "columnName": "fetched_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "vehicle_id"
+          ]
+        }
+      },
+      {
+        "tableName": "device_source",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`vehicle_id` TEXT NOT NULL, `source_id` TEXT NOT NULL, `confirmed_at_ms` INTEGER NOT NULL, PRIMARY KEY(`vehicle_id`))",
+        "fields": [
+          {
+            "fieldPath": "vehicleId",
+            "columnName": "vehicle_id",
             "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceId",
+            "columnName": "source_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confirmedAtMs",
+            "columnName": "confirmed_at_ms",
+            "affinity": "INTEGER",
             "notNull": true
           }
         ],
@@ -483,7 +513,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '626e40015ccff397e8ff69786690d529')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '2dd26eb6e8e75e1a80ecc9baa58891ff')"
     ]
   }
 }

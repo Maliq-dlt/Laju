@@ -1,5 +1,6 @@
 package id.laju.core.data
 
+import id.laju.core.database.DeviceSourceEntity
 import id.laju.core.database.LajuDatabase
 import id.laju.core.database.OutboxEntity
 import id.laju.core.database.ReminderLocalEntity
@@ -32,6 +33,9 @@ class LocalTripStore(
         data object SessionAlreadyOpen : StartResult
         data object VehicleNotSynced : StartResult
         data object NoActiveSource : StartResult
+
+        /** Another device holds the writer source (A08); recording needs an online source transfer first. */
+        data object NotThisDevicesSource : StartResult
     }
 
     sealed interface FinishResult {
@@ -44,6 +48,7 @@ class LocalTripStore(
     suspend fun start(vehicleId: String, generation: Long, bootCount: Int): StartResult {
         val snap = db.snapshots().get(vehicleId) ?: return StartResult.VehicleNotSynced
         val source = snap.activeSourceId ?: return StartResult.NoActiveSource
+        if (db.snapshots().deviceSource(vehicleId) != source) return StartResult.NotThisDevicesSource
         val session = TripSessionEntity(
             tripId = newId(),
             vehicleId = vehicleId,
@@ -58,6 +63,10 @@ class LocalTripStore(
         )
         return if (db.tracking().startSession(session)) StartResult.Started(session) else StartResult.SessionAlreadyOpen
     }
+
+    /** Record the writer source after the server accepted create-vehicle or source transfer (A08). */
+    suspend fun confirmDeviceSource(vehicleId: String, sourceId: String) =
+        db.snapshots().saveDeviceSource(DeviceSourceEntity(vehicleId, sourceId, nowMs()))
 
     /** Durable, coordinate-free checkpoint; a stale revision never overwrites a newer one. */
     suspend fun checkpoint(session: TripSessionEntity, revision: Long, startedAtUtc: Instant?, cp: TrackerCheckpoint) {

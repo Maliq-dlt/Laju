@@ -53,7 +53,19 @@ data class VehicleSnapshotEntity(
     @ColumnInfo(name = "active_cycle_id") val activeCycleId: String?,
     @ColumnInfo(name = "due_m") val dueM: Long?,
     @ColumnInfo(name = "due_date") val dueDate: String?,
-    @ColumnInfo(name = "server_time") val serverTime: String,
+    /** Device clock when this snapshot was fetched; display freshness only, never business logic. */
+    @ColumnInfo(name = "fetched_at_ms") val fetchedAtMs: Long,
+)
+
+/**
+ * ARCHITECTURE A08 / §6 source_snapshot: the writer source THIS device created and the server accepted
+ * (create vehicle or online source transfer). Without a row here the device is read-only for tracking.
+ */
+@Entity(tableName = "device_source")
+data class DeviceSourceEntity(
+    @PrimaryKey @ColumnInfo(name = "vehicle_id") val vehicleId: String,
+    @ColumnInfo(name = "source_id") val sourceId: String,
+    @ColumnInfo(name = "confirmed_at_ms") val confirmedAtMs: Long,
 )
 
 /** One row per recording attempt. Coordinates are never stored here (TRACKING_ENGINE §9.1). */
@@ -140,14 +152,26 @@ abstract class SnapshotDao {
     @Upsert
     protected abstract suspend fun upsert(entity: VehicleSnapshotEntity)
 
+    /** Provisional reminders of a closed cycle are obsolete once the official snapshot moves on. */
+    @Query("DELETE FROM reminder_local WHERE vehicle_id = :vehicleId AND provisional = 1 AND (:activeCycleId IS NULL OR cycle_id <> :activeCycleId)")
+    protected abstract suspend fun deleteStaleProvisionalReminders(vehicleId: String, activeCycleId: String?)
+
     /** Snapshots are monotonic per vehicle: an older server read never overwrites a newer one. */
     @Transaction
     open suspend fun applyIfNewer(entity: VehicleSnapshotEntity): Boolean {
         val current = get(entity.vehicleId)
         if (current != null && current.version > entity.version) return false
         upsert(entity)
+        deleteStaleProvisionalReminders(entity.vehicleId, entity.activeCycleId)
         return true
     }
+
+    @Query("SELECT source_id FROM device_source WHERE vehicle_id = :vehicleId")
+    abstract suspend fun deviceSource(vehicleId: String): String?
+
+    /** Call only after the server accepted create-vehicle or source-transfer with this source id. */
+    @Upsert
+    abstract suspend fun saveDeviceSource(source: DeviceSourceEntity)
 }
 
 @Dao
@@ -331,6 +355,7 @@ abstract class ProjectionDao {
 @Database(
     entities = [
         VehicleSnapshotEntity::class,
+        DeviceSourceEntity::class,
         TripSessionEntity::class,
         TripLocalEntity::class,
         OutboxEntity::class,

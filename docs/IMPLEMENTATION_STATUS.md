@@ -50,11 +50,11 @@ Belum dijalankan: perangkat fisik (termasuk semua uji lifecycle/lapangan `gps-1`
 - [~] Client baru mencakup sebagian endpoint: me, vehicles, trips, reminders, services, adjustments, reconcile, status hapus akun. **Belum:** create vehicle, schedule, service, adjustment, source transfer, reauth, reminder read/evaluate, request deletion
 - [x] Pagination: `listVehicles`/`listTrips` mengembalikan `Page(items, nextCursor)`
 - [x] `core.domain.tracking.Gps1` — reducer `gps-1` deterministik murni Kotlin (gate identitas/umur/monotonik/mock/akurasi/gap/lompatan, klasifikasi gerak, kualitas GOOD/PARTIAL/INVALID, checkpoint tanpa koordinat, `recover()`) — 19 replay test
-- [x] `core.database.LajuDatabase` (R1.2) — Room, **satu file DB per akun** (`laju-<sha256>.db`): `vehicle_snapshot`, `trip_session` (checkpoint), `trip_local` (immutable), `outbox` (lease), `reminder_local` (unik per kendaraan+siklus). Finalisasi trip + outbox + status sesi dalam **satu transaksi**; satu sesi aktif per perangkat (compare-and-set); snapshot hanya diganti oleh versi yang lebih baru
+- [x] `core.database.LajuDatabase` (R1.2) — Room, **satu file DB per akun** (`laju-<sha256>.db`): `vehicle_snapshot`, `trip_session` (checkpoint), `trip_local` (immutable), `outbox` (lease), `reminder_local` (unik per kendaraan+siklus). Finalisasi trip + outbox + status sesi dalam **satu transaksi**; satu sesi aktif per perangkat (compare-and-set); snapshot hanya diganti oleh versi yang lebih baru. Tabel `device_source` (A08): HP hanya boleh merekam jika `active_source_id` kendaraan = source milik HP ini
 - [x] `core.data.CanonicalTripPayload` — body JSON kanonik dibekukan saat finalisasi; retry mengirim byte yang sama + Idempotency-Key yang sama
 - [x] `core.data.LocalTripStore` — siklus sesi (mulai → checkpoint → selesai/review/buang), pemulihan setelah proses mati (jadi PARTIAL untuk direview, tidak menyambung otomatis), proyeksi `estimasi lokal = snapshot resmi + trip yang belum tercakup`, pengingat provisional berbasis jarak
 - [~] Pengingat provisional berbasis **waktu** belum ada (butuh zona/tanggal siklus di snapshot lokal, R1.3)
-- [x] `core.data.OutboxSync` (R3.5) — `OutboxDrainer` + `OutboxSyncWorker` (WorkManager, unik per akun): klaim dengan lease, 401/403 → tahan antrean, 409/404 → konflik, 400/413/422 → ditolak, 429/5xx/offline → backoff (30 s … 6 j, hormati Retry-After), refresh snapshot setelah sukses
+- [x] `core.data.OutboxSync` (R3.5) — `OutboxDrainer` + `OutboxSyncWorker` (WorkManager, unik per akun): klaim dengan lease, 401/403 → tahan antrean, 409/404 → konflik, 400/413/422 → ditolak, 429/5xx/offline → backoff (30 s … 6 j, hormati Retry-After), refresh snapshot setelah sukses + `refreshGarage()` menarik semua snapshot kendaraan (mengikuti `next_cursor`)
 - [~] `core.location.TripRecorderService` (R2.2–R2.3) — satu foreground service `location`, Fused Location 1 Hz / min 500 ms, reducer serial, checkpoint ±5 s, stop = lepas sensor lalu finalisasi. **Belum diuji di perangkat fisik** (TE lifecycle, layar mati, izin dicabut, daya)
 - [ ] Session vault/Keystore, login, logout (R1.5) — belum ada. `LajuRuntime.sync` (`SyncEnvironment`) masih `null`, jadi worker menahan antrean dan service menolak mulai sampai login tersambung
 - [ ] Backup terenkripsi, ekspor JSON/CSV, restore (R4.4–R4.5) — belum ada
@@ -107,8 +107,13 @@ Aturan yang tidak boleh dilanggar: animasi UI tidak boleh mengubah angka resmi (
 | A6 | Minor | Teks tampilan Indonesia di-hardcode di `OdometerMath.format*` (domain), bukan string resource | Terbuka |
 | A7 | Minor | Komentar `normalizePath` mengklaim mendukung `/functions/v1/api-v1/v1/...`; dengan prefix itu route tidak cocok. Runtime Supabase membuang prefix tersebut, jadi aman saat deploy | Catatan |
 | A8 | Dok | `AGENTS.md §14` dan `ROADMAP.md` masih menyebut OPERATIONS "pending"; checklist R0 tidak diperbarui | **Diperbaiki** |
-| A9 | Dok | Penyimpangan Ktor→HttpURLConnection dan Compose→Views tidak tercatat | **Dicatat** sebagai C09/C10 (OPEN) |
+| A9 | Dok | Penyimpangan Ktor→HttpURLConnection dan Compose→Views tidak tercatat | **Dicatat** sebagai C09 (OPEN) dan C10 (PARTIAL: Room sudah, Compose/Hilt belum) |
 | A10 | Proses | Base OSS02 ditandai "APPROVED" di `UPSTREAM_REGISTER.md`; AGENTS §3 mensyaratkan persetujuan pemilik | Perlu konfirmasi pemilik |
-| A11 | Mayor | Belum ada pemanggil `LocalTripStore.recoverAfterProcessDeath()` saat app start, dan belum ada `SyncEnvironment` (login) | Terbuka: disambungkan bersama R1.5/R1.6 |
+| A11 | Mayor | Sesi yatim setelah proses mati tidak pernah dipulihkan | **Diperbaiki:** dipanggil di awal setiap Start. `SyncEnvironment` (login) masih terbuka → R1.5 |
+| A14 | Mayor | Dua HP dengan akun sama bisa merekam kendaraan yang sama (melanggar A08) | **Diperbaiki:** `device_source`; **FE/BE:** panggil `LocalTripStore.confirmDeviceSource()` setelah create-vehicle/transfer source sukses (endpoint client belum ada) |
+| A15 | Mayor | Snapshot kendaraan tidak pernah diisi sebelum trip pertama, jadi rekam tidak bisa dimulai | **Diperbaiki:** `refreshGarage()` di worker |
+| A16 | Mayor | Android 14+: `startForeground(location)` tanpa izin → crash | **Diperbaiki:** cek izin sebelum start + tangkap `SecurityException` |
+| A17 | Minor | Event GPS dan tick bisa diproses bersilangan saat checkpoint menulis DB | **Diperbaiki:** `Mutex` adil per event |
+| A18 | Minor | Pengingat provisional siklus lama tidak terhapus; kolom `server_time` berisi jam HP | **Diperbaiki:** dibersihkan saat snapshot baru; kolom diganti `fetched_at_ms` |
 | A12 | Minor | Play Services Location berlisensi proprietary (Android SDK License); perangkat tanpa Google Play services tidak bisa merekam | Dicatat di `UPSTREAM_REGISTER.md`; sesuai baseline FLP |
 | A13 | Proses | Checksum dependensi baru ditulis Gradle dari repositori resmi via HTTPS (trust on first use), belum dicek tanda tangan PGP | Dicatat |
