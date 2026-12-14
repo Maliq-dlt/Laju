@@ -1,6 +1,6 @@
 # LAJU — Implementation Status & Frontend Handoff Checklist
 
-**Diperbarui:** 15 Desember 2026 · **Cabang:** `feature/r1-android-data` (di atas audit `450c1dd`)
+**Diperbarui:** 15 Desember 2026 · **Cabang:** `main` (hasil merge `feature/r1-android-data`)
 **Status keseluruhan:** **PROTOTYPE.** Backend cloud (R3) selesai dan teruji lokal, termasuk purge hapus akun. Lapisan backend Android selesai di level kode dan teruji JVM: Room + outbox + reconcile + WorkManager, engine `gps-1` + foreground service, login/vault Keystore, backup `LAJU-BACKUP-1`, perintah cloud, draf servis offline, pengingat jarak/waktu. **Belum ada:** layar final (tugas FE), uji perangkat fisik, deploy hosted. GATE-0 sampai GATE-5 belum lulus.
 
 Legenda: `[x]` selesai dan ada bukti · `[~]` sebagian · `[ ]` belum. Penanda **FE** = tugas tim frontend, **BE** = tugas backend/pemilik.
@@ -100,6 +100,12 @@ Baca dulu: `docs/DESIGN.md` (token, UI01–UI10, UX01–UX20), `contracts/openap
 10. [ ] Catat referensi UI di `docs/design/references/UIxx.md` sebelum layar final (folder belum ada)
 11. [ ] Semua teks di `strings.xml` bahasa Indonesia; jangan hardcode string di Kotlin
 
+### Titik masuk wiring untuk tim frontend
+
+- **Konfigurasi lokal (jangan di-commit):** isi `laju.supabaseUrl` dan `laju.supabasePublishableKey` di `~/.gradle/gradle.properties`. Tanpa keduanya, `LajuApp` berjalan dalam mode lokal saja (`session == null`).
+- **Akses service dari Activity / ViewModel:** ambil `session = (application as LajuApp).session` (`SessionManager`, sekaligus `SyncEnvironment` di `LajuRuntime.sync`). Setelah login (`AuthState.SignedIn(ownerId)`), bangun `CloudCommands(session, ownerId)`, `LocalTripStore(session.database(ownerId))`, dan `BackupService(session.database(ownerId), ownerId, BuildConfig.VERSION_NAME)`.
+- **Kontrak warna & state:** pakai `core.designsystem.LajuTokens`, `feature.UiStates`, `feature.DisplayText`, dan `res/values/strings.xml` — jangan hardcode warna, rumus odometer, atau teks Indonesia di layer UI.
+
 Aturan yang tidak boleh dilanggar: animasi UI tidak boleh mengubah angka resmi (jarak, durasi, rata-rata); jangan menambah HTTP stack kedua; jangan menampilkan "Saatnya servis" sebelum sisa benar-benar 0 m. Sesi yang menunggu review (`REVIEW_REQUIRED`) **memblokir** perekaman baru sampai pemilik memilih simpan (`CloudCommands.acceptReview`, ikut menjadwalkan unggah) atau buang (`discardReview`); layar review wajib ada sebelum layar rekam dirilis.
 
 ## 6. Celah yang diketahui (hasil audit 14 Des 2026)
@@ -112,12 +118,12 @@ Aturan yang tidak boleh dilanggar: animasi UI tidak boleh mengubah angka resmi (
 | A4 | Minor | `next_cursor` dibuang oleh client, halaman berikutnya tak bisa diambil | **Diperbaiki:** `Page<T>` |
 | A5 | Minor | Repository bersifat blocking; memanggilnya di main thread memicu `NetworkOnMainThreadException` | **Diperbaiki:** semua jalur layar lewat `CloudCommands` (suspend, IO), termasuk `read { … }` untuk daftar; `LajuApiClient` langsung hanya untuk worker |
 | A6 | Minor | Teks tampilan Indonesia di-hardcode di `OdometerMath.format*` (domain), bukan string resource | **Diperbaiki:** domain mengembalikan `ServiceCountdown` (aturan FX07 tetap diuji), teks dari `strings.xml` lewat `feature/DisplayText.kt` |
-| A7 | Minor | Komentar `normalizePath` mengklaim mendukung `/functions/v1/api-v1/v1/...`; dengan prefix itu route tidak cocok. Runtime Supabase membuang prefix tersebut, jadi aman saat deploy | Catatan |
+| A7 | Minor | Komentar `normalizePath` mengklaim mendukung `/functions/v1/api-v1/v1/...`; dengan prefix itu route tidak cocok | **Diperbaiki di A33** |
 | A8 | Dok | `AGENTS.md §14` dan `ROADMAP.md` masih menyebut OPERATIONS "pending"; checklist R0 tidak diperbarui | **Diperbaiki** |
 | A9 | Dok | Penyimpangan Ktor→HttpURLConnection dan Compose→Views tidak tercatat | **Dicatat** sebagai C09 (OPEN) dan C10 (PARTIAL: Room sudah, Compose/Hilt belum) |
 | A10 | Proses | Base OSS02 ditandai "APPROVED" di `UPSTREAM_REGISTER.md`; AGENTS §3 mensyaratkan persetujuan pemilik | Perlu konfirmasi pemilik |
-| A11 | Mayor | Sesi yatim setelah proses mati tidak pernah dipulihkan | **Diperbaiki:** dipanggil di awal setiap Start. `SyncEnvironment` (login) masih terbuka → R1.5 |
-| A14 | Mayor | Dua HP dengan akun sama bisa merekam kendaraan yang sama (melanggar A08) | **Diperbaiki:** `device_source`; **FE/BE:** panggil `LocalTripStore.confirmDeviceSource()` setelah create-vehicle/transfer source sukses (endpoint client belum ada) |
+| A11 | Mayor | Sesi yatim setelah proses mati tidak pernah dipulihkan | **Diperbaiki:** dipulihkan saat start-up (`SessionRecovery`, A26) dan sebelum setiap Start; `SyncEnvironment` terpasang lewat `SessionManager` (R1.5) |
+| A14 | Mayor | Dua HP dengan akun sama bisa merekam kendaraan yang sama (melanggar A08) | **Diperbaiki:** `device_source` otomatis disimpan oleh `CloudCommands.createVehicle` & `transferSource` saat sukses; `LocalTripStore.startSession` memblokir perangkat non-pemilik source |
 | A15 | Mayor | Snapshot kendaraan tidak pernah diisi sebelum trip pertama, jadi rekam tidak bisa dimulai | **Diperbaiki:** `refreshGarage()` di worker |
 | A16 | Mayor | Android 14+: `startForeground(location)` tanpa izin → crash | **Diperbaiki:** cek izin sebelum start + tangkap `SecurityException` |
 | A17 | Minor | Event GPS dan tick bisa diproses bersilangan saat checkpoint menulis DB | **Diperbaiki:** `Mutex` adil per event |
