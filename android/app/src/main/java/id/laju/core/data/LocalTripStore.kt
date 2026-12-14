@@ -104,6 +104,7 @@ class LocalTripStore(
         return FinishResult.Committed
     }
 
+    /** Screens should call [CloudCommands.acceptReview], which also schedules the upload. */
     suspend fun acceptReview(tripId: String): Boolean {
         val s = db.tracking().session(tripId) ?: return false
         val body = s.reviewPayload ?: return false
@@ -150,6 +151,23 @@ class LocalTripStore(
         }
     }
 
+    /**
+     * Provisional time-based reminders (F07, offline): one per open cycle whose due date has arrived in the
+     * cycle's own zone. Same (vehicle, cycle) identity as the official reminder, so it is never duplicated;
+     * the server's evaluation replaces it. Call on app start and after each sync.
+     */
+    suspend fun refreshTimeReminders(): Int {
+        val now = nowMs()
+        var added = 0
+        for (s in db.snapshots().withDueDate()) {
+            val cycle = s.activeCycleId ?: continue
+            if (!OdometerMath.isTimeDue(s.dueDate, s.cycleZone, now)) continue
+            val row = db.snapshots().addProvisionalReminder(ReminderLocalEntity(s.vehicleId, cycle, provisional = true, createdAtMs = now))
+            if (row != -1L) added++
+        }
+        return added
+    }
+
     /** Device estimate = official snapshot + uncovered eligible trips (ARCHITECTURE §6.3, B03). */
     fun observeLocalEstimate(vehicleId: String): Flow<Long?> =
         db.snapshots().observe(vehicleId).combine(db.projection().observeUncoveredMeters(vehicleId)) { snap, pending ->
@@ -160,7 +178,7 @@ class LocalTripStore(
         val now = nowMs()
         val snap = db.snapshots().get(session.vehicleId)
         // Provisional distance reminder (F07): shares (vehicle, cycle) identity with the official one.
-        // ponytail: time-based provisional reminders need the cycle zone; add with cycle_snapshot (R1.3).
+        // Time-based ones come from refreshTimeReminders(), which does not depend on a trip.
         val reminder = snap?.let {
             val estimate = OdometerMath.computeLocalEstimate(
                 it.estimateM,
@@ -197,6 +215,27 @@ class LocalTripStore(
     }
 
     private fun identity(s: TripSessionEntity) = SessionIdentity(s.tripId, s.vehicleId, s.sourceId, s.cycleId, s.anchorId)
+}
+
+/**
+ * Serialises orphan-session recovery inside one process. The app start runs it once per account; the
+ * recorder runs it before every Start. Because both mark the account under the same lock, the app-start
+ * pass can never mistake a session the recorder has just opened for one left by a dead process.
+ */
+object SessionRecovery {
+    private val lock = kotlinx.coroutines.sync.Mutex()
+    private val recovered = HashSet<String>()
+
+    suspend fun recover(ownerId: String, store: LocalTripStore, reducer: Gps1Reducer, onlyOnce: Boolean) {
+        lock.lock()
+        try {
+            if (onlyOnce && ownerId in recovered) return
+            store.recoverAfterProcessDeath(reducer)
+            recovered += ownerId
+        } finally {
+            lock.unlock()
+        }
+    }
 }
 
 object OutboxCommand {

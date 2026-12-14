@@ -29,16 +29,16 @@ class OdometerMathTest {
     @Test fun fx04_overdue3km() {
         assertEquals(-3_000L, OdometerMath.computeRemainingMeters(1_000_000, 1_003_000))
         assertEquals(1_103_000L, OdometerMath.computeDueMeters(1_003_000, 100_000))
-        assertEquals("Lewat 3 km", OdometerMath.formatServiceCountdown(-3_000))
+        assertEquals(ServiceCountdown.Overdue(3, DistanceUnit.KM), OdometerMath.serviceCountdown(-3_000))
     }
 
     @Test fun fx07_precisionThreshold_1999mThen1m() {
         var remaining = 2_000L
         remaining -= 1_999
         assertEquals(1L, remaining)
-        assertEquals("1 m lagi", OdometerMath.formatServiceCountdown(remaining))
+        assertEquals(ServiceCountdown.Left(1, DistanceUnit.M), OdometerMath.serviceCountdown(remaining))
         remaining -= 1
-        assertEquals("Saatnya servis", OdometerMath.formatServiceCountdown(remaining))
+        assertEquals(ServiceCountdown.Due, OdometerMath.serviceCountdown(remaining))
     }
 
     @Test fun fx08_jan31PlusOneMonth_clampsToFeb28() {

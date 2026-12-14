@@ -10,6 +10,17 @@
     <string name="dashboard_odometer_estimate">Estimasi odometer: %1$s</string>
     <string name="dashboard_service_target">Target servis berikutnya: %1$s</string>
     <string name="schedule_unset">Jadwal belum diatur</string>
+    <string name="countdown_due">Saatnya servis</string>
+    <string name="countdown_left_m">%1$s m lagi</string>
+    <string name="countdown_left_km">%1$s km lagi</string>
+    <string name="countdown_overdue_m">Lewat %1$s m</string>
+    <string name="countdown_overdue_km">Lewat %1$s km</string>
+    <string name="distance_km">%1$s km</string>
+    <string name="vehicle_motor">Motor</string>
+    <string name="vehicle_car">Mobil</string>
+    <plurals name="trip_distance_minutes">
+        <item quantity="other">%1$s • %2$d menit</item>
+    </plurals>
     <string name="action_start_trip">Mulai Perjalanan</string>
     <string name="action_select_vehicle">Pilih Kendaraan</string>
     <string name="section_sync_status">Status Sinkronisasi</string>

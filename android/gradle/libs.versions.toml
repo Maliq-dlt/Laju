@@ -26,6 +26,8 @@ coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", ve
 work-runtime = { module = "androidx.work:work-runtime", version.ref = "work" }
 play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "playServicesLocation" }
 junit = { module = "junit:junit", version.ref = "junit" }
+# Test-only: real org.json for JVM unit tests (android.jar ships stubs). Public Domain; never packaged in the APK.
+orgjson = "org.json:json:20260814"
 
 [bundles]
 toolFixes = ["guava", "commons-lang", "bcpkix", "bcprov"]

@@ -4,6 +4,14 @@ import id.laju.core.domain.SyncCoordinator
 import id.laju.core.domain.TripRepository
 import id.laju.core.domain.VehicleRepository
 import id.laju.core.model.Page
+import id.laju.core.model.ReauthAction
+import id.laju.core.model.AccountDeletionCommand
+import id.laju.core.model.CorrectOdometerCommand
+import id.laju.core.model.RecordServiceCommand
+import id.laju.core.model.CreateScheduleCommand
+import id.laju.core.model.TransferSourceCommand
+import id.laju.core.model.CreateVehicleCommand
+import id.laju.core.model.CommandReceipt
 import id.laju.core.model.AccountInfo
 import id.laju.core.model.AccountStatus
 import id.laju.core.model.AdjustmentRecord
@@ -37,6 +45,8 @@ import java.net.URLEncoder
 class LajuApiClient(
     baseUrl: String,
     private val accessTokenProvider: () -> String?,
+    /** Supabase publishable key; the hosted gateway expects it next to the user JWT. Public, not a secret. */
+    private val apiKey: String? = null,
     private val connectTimeoutMs: Int = 5_000,
     private val readTimeoutMs: Int = 10_000,
 ) : VehicleRepository, TripRepository, SyncCoordinator {
@@ -106,31 +116,6 @@ class LajuApiClient(
             },
                 json.optStringOrNull("next_cursor"),
             )
-        }
-    }
-
-    override fun submitTrip(
-        vehicleId: String,
-        trip: TripSummary,
-        idempotencyKey: String,
-    ): ApiOutcome<Long> {
-        val body = JSONObject().apply {
-            put("trip_id", trip.tripId)
-            put("source_id", trip.sourceId)
-            put("cycle_id", trip.cycleId ?: JSONObject.NULL)
-            put("anchor_id", trip.anchorId)
-            put("started_at", trip.startedAtUtc)
-            put("ended_at", trip.endedAtUtc)
-            put("duration_s", trip.durationS)
-            put("distance_m", trip.distanceM)
-            put("peak_kmh", trip.peakKmh ?: JSONObject.NULL)
-            put("accepted_points", trip.acceptedPoints)
-            put("gap_s", trip.gapS)
-            put("quality", trip.quality.name)
-            put("filter_version", trip.filterVersion)
-        }
-        return request("POST", "/v1/vehicles/$vehicleId/trips", body.toString(), idempotencyKey) { json ->
-            json.getLong("estimate_after_m")
         }
     }
 
@@ -224,15 +209,83 @@ class LajuApiClient(
             }
         }
 
-    fun createReauthProof(action: String, password: String): ApiOutcome<String> {
-        val body = JSONObject().apply {
-            put("action", action)
-            put("password", password)
-        }
+    /** Single-use, action-bound proof (ADR-0001). The password is sent once over TLS and never stored. */
+    fun createReauthProof(action: ReauthAction, password: String): ApiOutcome<String> {
+        val body = JSONObject().put("action", action.name).put("password", password)
         return request("POST", "/v1/auth/reauth", body.toString(), null) { json ->
             json.getString("reauth_proof")
         }
     }
+
+    fun createVehicle(c: CreateVehicleCommand): ApiOutcome<CommandReceipt> {
+        val body = JSONObject()
+            .put("event_id", c.eventId).put("vehicle_id", c.vehicleId).put("type", c.type.name)
+            .put("alias", c.alias).put("brand", c.brand.orNull()).put("model", c.model.orNull())
+            .put("year", c.year ?: JSONObject.NULL).put("initial_panel_m", c.initialPanelM)
+            .put("observed_at", c.observedAtUtc).put("source_id", c.sourceId)
+            .put("source_label", c.sourceLabel.orNull()).put("anchor_id", c.anchorId)
+        return command("/v1/vehicles", body, c.idempotencyKey)
+    }
+
+    fun transferSource(c: TransferSourceCommand, reauthProof: String): ApiOutcome<CommandReceipt> {
+        val body = JSONObject()
+            .put("event_id", c.eventId).put("new_source_id", c.newSourceId)
+            .put("source_label", c.sourceLabel.orNull()).put("base_version", c.baseVersion)
+            .put("acknowledge_pending_risk", c.acknowledgePendingRisk).put("reauth_proof", reauthProof)
+        return command("/v1/vehicles/${c.vehicleId}/source", body, c.idempotencyKey)
+    }
+
+    fun createSchedule(c: CreateScheduleCommand): ApiOutcome<CommandReceipt> {
+        val body = JSONObject()
+            .put("event_id", c.eventId).put("cycle_id", c.cycleId).put("base_version", c.baseVersion)
+            .put("mode", c.mode.name).put("service_panel_m", c.servicePanelM ?: JSONObject.NULL)
+            .put("service_date", c.serviceDate.orNull()).put("interval_m", c.intervalM ?: JSONObject.NULL)
+            .put("interval_months", c.intervalMonths ?: JSONObject.NULL).put("zone", c.zone)
+            .put("reference", c.reference.orNull()).put("reference_kind", c.referenceKind.name)
+        return command("/v1/vehicles/${c.vehicleId}/schedule", body, c.idempotencyKey)
+    }
+
+    fun recordService(c: RecordServiceCommand): ApiOutcome<CommandReceipt> {
+        val body = JSONObject()
+            .put("service_id", c.serviceId).put("cycle_id", c.cycleId).put("new_cycle_id", c.newCycleId)
+            .put("anchor_id", c.anchorId).put("base_version", c.baseVersion).put("panel_m", c.panelM)
+            .put("observed_at", c.observedAtUtc).put("service_date", c.serviceDate).put("work_type", c.workType)
+            .put("notes", c.notes.orNull()).put("next_mode", c.nextMode?.name.orNull())
+            .put("next_interval_m", c.nextIntervalM ?: JSONObject.NULL)
+            .put("next_interval_months", c.nextIntervalMonths ?: JSONObject.NULL)
+            .put("next_zone", c.nextZone.orNull())
+        return command("/v1/vehicles/${c.vehicleId}/services", body, c.idempotencyKey)
+    }
+
+    fun correctOdometer(c: CorrectOdometerCommand): ApiOutcome<CommandReceipt> {
+        val body = JSONObject()
+            .put("adjustment_id", c.adjustmentId).put("anchor_id", c.anchorId).put("base_version", c.baseVersion)
+            .put("panel_m", c.panelM).put("observed_at", c.observedAtUtc).put("reason", c.reason)
+        return command("/v1/vehicles/${c.vehicleId}/adjustments", body, c.idempotencyKey)
+    }
+
+    fun evaluateReminders(vehicleId: String, eventId: String, idempotencyKey: String): ApiOutcome<CommandReceipt> =
+        command("/v1/vehicles/$vehicleId/reminders/evaluate", JSONObject().put("event_id", eventId), idempotencyKey)
+
+    /** Reading a reminder is NOT completing maintenance (PRD F07). */
+    fun markReminderRead(vehicleId: String, cycleId: String, eventId: String, idempotencyKey: String): ApiOutcome<CommandReceipt> =
+        command("/v1/vehicles/$vehicleId/reminders/$cycleId/read", JSONObject().put("event_id", eventId), idempotencyKey)
+
+    fun requestAccountDeletion(c: AccountDeletionCommand, reauthProof: String): ApiOutcome<CommandReceipt> {
+        val body = JSONObject()
+            .put("deletion_id", c.deletionId).put("confirmation", "DELETE_MY_ACCOUNT").put("reauth_proof", reauthProof)
+        return command("/v1/account/deletion", body, c.idempotencyKey)
+    }
+
+    private fun command(path: String, body: JSONObject, idempotencyKey: String): ApiOutcome<CommandReceipt> =
+        request("POST", path, body.toString(), idempotencyKey) { json ->
+            CommandReceipt(
+                result = json.optString("result", "ACCEPTED"),
+                appliedVersion = if (json.has("applied_version") && !json.isNull("applied_version")) json.getLong("applied_version") else null,
+            )
+        }
+
+    private fun String?.orNull(): Any = this ?: JSONObject.NULL
 
     override fun getDeletionStatus(): ApiOutcome<DeletionInfo> =
         request("GET", "/v1/account/deletion", null, null) { json ->
@@ -252,16 +305,20 @@ class LajuApiClient(
         idempotencyKey: String?,
         parser: (JSONObject) -> T,
     ): ApiOutcome<T> {
-        val token = accessTokenProvider()
-            ?: return ApiOutcome.Failure(
-                ApiErrorEnvelope(401, "AUTH_REQUIRED", "auth.required", false, "local"),
-            )
+        val token = try {
+            accessTokenProvider()
+        } catch (_: IOException) { // token refresh could not reach Auth: transient, retry later
+            return ApiOutcome.Failure(ApiErrorEnvelope(0, "NETWORK_UNAVAILABLE", "error.network_unavailable", true, "local"))
+        } ?: return ApiOutcome.Failure(
+            ApiErrorEnvelope(401, "AUTH_REQUIRED", "auth.required", false, "local"),
+        )
         val conn = (URI(normalizedBase + path).toURL().openConnection() as HttpURLConnection).apply {
             requestMethod = method
             instanceFollowRedirects = false // SECURITY §5.1: never forward bearer across redirects
             connectTimeout = connectTimeoutMs
             readTimeout = readTimeoutMs
             setRequestProperty("Authorization", "Bearer $token")
+            if (apiKey != null) setRequestProperty("apikey", apiKey)
             setRequestProperty("Accept", "application/json")
             if (idempotencyKey != null) setRequestProperty("Idempotency-Key", idempotencyKey)
             if (body != null) {

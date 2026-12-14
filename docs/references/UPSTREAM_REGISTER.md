@@ -24,5 +24,6 @@
 | AndroidX WorkManager (`work-runtime`) | `2.12.0` | Apache-2.0 | Outbox sync worker only (no GPS loop) | Same approval. Unique work per account file name. |
 | Google Play services Location (`play-services-location`) + `base`/`basement`/`tasks` | `21.4.0` (+ 18.9.0 / 18.9.0 / 18.4.0) | **Android Software Development Kit License (proprietary, not OSS)** | Fused Location Provider: the single GPS engine (baseline A-table) | No-cost SDK, requires Google Play services on device; non-GMS devices cannot record (documented limitation). No location upload: SDK only delivers fixes to the app process. |
 | JUnit 4 (+ `hamcrest-core 1.3`) | `4.13.2` | EPL-1.0 (+ BSD-3-Clause) | Unit test only | Never packaged into the APK. |
+| JSON-java `org.json:json` | `20260814` | Public Domain | Unit test only (2026-12-15) | `android.jar` only ships `org.json` stubs for JVM tests; the app uses the platform copy. Chose the release before the 2-day-old `20261213`; SHA-256 `7dd2de15…04fe` equals Maven Central's published `.sha256`. |
 
 Checksums for these artifacts were added to `verification-metadata.xml` with `--write-verification-metadata sha256` from Google Maven / Maven Central over HTTPS (trust on first use; no independent PGP check). Full transitive inventory with POM licenses: `evidence/references/dependencies.csv` (scopes `R1-runtime`, `R1-ksp`, `R1-test`).

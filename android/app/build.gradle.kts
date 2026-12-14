@@ -32,6 +32,15 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1"
+        // Backend endpoint from ~/.gradle/gradle.properties or -P flags; never committed. Empty = local-only.
+        // The publishable (anon) key is public by design; protection comes from RLS + closed signup.
+        fun prop(name: String) = providers.gradleProperty(name).getOrElse("").replace("\"", "")
+        buildConfigField("String", "SUPABASE_URL", "\"${prop("laju.supabaseUrl")}\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${prop("laju.supabasePublishableKey")}\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {
@@ -61,6 +70,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
+    testImplementation(libs.orgjson)
 
     constraints {
         libs.bundles.toolFixes.get().forEach {

@@ -16,11 +16,12 @@ import android.widget.TextView
 import id.laju.R
 import id.laju.core.designsystem.LajuPalette
 import id.laju.core.designsystem.LajuTokens
-import id.laju.core.domain.OdometerMath
 import id.laju.core.model.VehicleSnapshot
-import id.laju.core.model.VehicleType
 import id.laju.feature.MainTab
 import id.laju.feature.SyntheticPreviewFixtures
+import id.laju.feature.countdownText
+import id.laju.feature.odometerText
+import id.laju.feature.vehicleTypeText
 
 // Native Android UI container implementing Quiet Performance tokens and 4-tab IA (PRD §10.1, DESIGN §3).
 // ponytail: uses native Android Views so the foundation compiles with zero external UI deps under
@@ -109,11 +110,11 @@ class MainActivity : Activity() {
 
         // Primary Quiet Performance focus panel
         val heroPanel = panel().apply {
-            addView(label("${if (v.type == VehicleType.MOTOR) "Motor" else "Mobil"} • ${v.alias}"))
+            addView(label("${vehicleTypeText(v.type)} • ${v.alias}"))
             addView(spacer(LajuTokens.SpacingDp.SM))
             addView(
                 metricText(
-                    OdometerMath.formatServiceCountdown(v.remainingM),
+                    countdownText(v.remainingM),
                     LajuTokens.TextSizeSp.METRIC_PRIMARY,
                     if ((v.remainingM ?: 1L) <= 0L) palette.warning else palette.onSurface,
                 ),
@@ -123,12 +124,12 @@ class MainActivity : Activity() {
                 body(
                     getString(
                         R.string.dashboard_odometer_estimate,
-                        OdometerMath.formatOdometerKm(state.localEstimateM),
+                        odometerText(state.localEstimateM),
                     ),
                 ),
             )
             val targetText = v.dueM?.let {
-                getString(R.string.dashboard_service_target, OdometerMath.formatOdometerKm(it))
+                getString(R.string.dashboard_service_target, odometerText(it))
             } ?: getString(R.string.schedule_unset)
             addView(muted(targetText))
             addView(spacer(LajuTokens.SpacingDp.MD))
@@ -162,10 +163,10 @@ class MainActivity : Activity() {
         for (v in state.vehicles) {
             val isActive = v.vehicleId == state.activeVehicleId
             val card = panel(highlighted = isActive).apply {
-                addView(label(if (v.type == VehicleType.MOTOR) "Motor" else "Mobil"))
+                addView(label(vehicleTypeText(v.type)))
                 addView(heading(v.alias, LajuTokens.TextSizeSp.SECTION))
-                addView(body(OdometerMath.formatOdometerKm(v.estimateM)))
-                addView(muted(OdometerMath.formatServiceCountdown(v.remainingM)))
+                addView(body(odometerText(v.estimateM)))
+                addView(muted(countdownText(v.remainingM)))
                 if (!isActive) {
                     addView(spacer(LajuTokens.SpacingDp.SM))
                     addView(
@@ -194,7 +195,9 @@ class MainActivity : Activity() {
                 addView(label("${trip.quality.name} • ${trip.syncStatus.name}"))
                 addView(
                     heading(
-                        "${OdometerMath.formatOdometerKm(trip.distanceM.toLong())} • ${trip.durationS / 60} menit",
+                        (trip.durationS / 60).let { min ->
+                            resources.getQuantityString(R.plurals.trip_distance_minutes, min, odometerText(trip.distanceM.toLong()), min)
+                        },
                         LajuTokens.TextSizeSp.SECTION,
                     ),
                 )

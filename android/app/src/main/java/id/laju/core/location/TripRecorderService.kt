@@ -25,6 +25,7 @@ import id.laju.R
 import id.laju.core.data.LajuRuntime
 import id.laju.core.data.LocalTripStore
 import id.laju.core.data.OutboxSyncWorker
+import id.laju.core.data.SessionRecovery
 import id.laju.core.database.TripSessionEntity
 import id.laju.core.domain.tracking.EngineEffect
 import id.laju.core.domain.tracking.EngineEvent
@@ -80,6 +81,10 @@ class TripRecorderService : Service() {
     // limitedParallelism alone lets events interleave at suspension points (checkpoint writes);
     // the fair mutex keeps reduce + effects of each event strictly in arrival order (TRACKING_ENGINE §3.1).
     private val order = Mutex()
+
+    // Start and Stop run one at a time, so a Stop that arrives while Start is still in the database waits
+    // for it and then ends that session (instead of stopping first and letting Start register GPS after).
+    private val lifecycle = Mutex()
     private val reducer = Gps1Reducer(AndroidGeodesic)
 
     private var store: LocalTripStore? = null
@@ -105,9 +110,9 @@ class TripRecorderService : Service() {
                 }
                 val owner = intent.getStringExtra(EXTRA_OWNER)
                 val vehicle = intent.getStringExtra(EXTRA_VEHICLE)
-                scope.launch { begin(owner, vehicle) }
+                scope.launch { lifecycle.withLock { begin(owner, vehicle) } }
             }
-            ACTION_STOP -> scope.launch { finish() }
+            ACTION_STOP -> scope.launch { lifecycle.withLock { finish() } }
         }
         return START_NOT_STICKY // after process death, recovery happens through the checkpoint, never resumes
     }
@@ -115,14 +120,15 @@ class TripRecorderService : Service() {
     private suspend fun begin(owner: String?, vehicle: String?) {
         if (session != null) return // duplicate Start (rotation, double tap): same session (TE19)
         val env = LajuRuntime.sync
-        if (owner == null || vehicle == null || env == null || !hasFinePermission()) {
+        // Only the account signed in on this device may record (account isolation, SECURITY §4.4).
+        if (owner == null || vehicle == null || env == null || !env.isSignedIn(owner) || !hasFinePermission()) {
             publish(RecorderSnapshot(lastOutcome = "start_unavailable"))
             stopNow()
             return
         }
         val tripStore = LocalTripStore(env.database(owner))
         // Any live session left in Room belongs to a dead process: turn it into a review item first (§9.2).
-        tripStore.recoverAfterProcessDeath(reducer)
+        SessionRecovery.recover(owner, tripStore, reducer, onlyOnce = false)
         generation = SystemClock.elapsedRealtimeNanos()
         when (val r = tripStore.start(vehicle, generation, bootCount())) {
             is LocalTripStore.StartResult.Started -> {

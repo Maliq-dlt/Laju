@@ -47,8 +47,8 @@ export interface ApiConfig {
 
 function normalizePath(pathname: string): string {
   // Support direct /v1/... as well as Supabase Edge mount /functions/v1/api-v1/v1/... or /api-v1/v1/...
-  const idx = pathname.indexOf("/v1/");
-  const stripped = idx >= 0 ? pathname.slice(idx) : pathname;
+  // Strip only the known mount prefixes: the first "/v1/" may be the gateway's /functions/v1/.
+  const stripped = pathname.replace(/^(?:\/functions\/v1)?\/api-v1(?=\/)/, "");
   return stripped.length > 1 && stripped.endsWith("/") ? stripped.slice(0, -1) : stripped;
 }
 

@@ -24,11 +24,6 @@ interface VehicleRepository {
 
 interface TripRepository {
     fun listTrips(vehicleId: String, limit: Int = 50, cursor: String? = null): ApiOutcome<Page<TripSummary>>
-    fun submitTrip(
-        vehicleId: String,
-        trip: TripSummary,
-        idempotencyKey: String,
-    ): ApiOutcome<Long>
 }
 
 interface SyncCoordinator {

@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "2dd26eb6e8e75e1a80ecc9baa58891ff",
+    "identityHash": "ba21dc41b0ee3d6ce0987010562a61d8",
     "entities": [
       {
         "tableName": "vehicle_snapshot",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`vehicle_id` TEXT NOT NULL, `type` TEXT NOT NULL, `alias` TEXT NOT NULL, `version` INTEGER NOT NULL, `event_seq` INTEGER NOT NULL, `estimate_m` INTEGER NOT NULL, `anchor_id` TEXT NOT NULL, `anchor_panel_m` INTEGER NOT NULL, `anchor_effective_at` TEXT NOT NULL, `active_source_id` TEXT, `active_cycle_id` TEXT, `due_m` INTEGER, `due_date` TEXT, `fetched_at_ms` INTEGER NOT NULL, PRIMARY KEY(`vehicle_id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`vehicle_id` TEXT NOT NULL, `type` TEXT NOT NULL, `alias` TEXT NOT NULL, `version` INTEGER NOT NULL, `event_seq` INTEGER NOT NULL, `estimate_m` INTEGER NOT NULL, `anchor_id` TEXT NOT NULL, `anchor_panel_m` INTEGER NOT NULL, `anchor_effective_at` TEXT NOT NULL, `active_source_id` TEXT, `active_cycle_id` TEXT, `due_m` INTEGER, `due_date` TEXT, `fetched_at_ms` INTEGER NOT NULL, `cycle_zone` TEXT, PRIMARY KEY(`vehicle_id`))",
         "fields": [
           {
             "fieldPath": "vehicleId",
@@ -87,6 +87,11 @@
             "columnName": "fetched_at_ms",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "cycleZone",
+            "columnName": "cycle_zone",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -509,11 +514,150 @@
             "cycle_id"
           ]
         }
+      },
+      {
+        "tableName": "service_draft",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`service_id` TEXT NOT NULL, `vehicle_id` TEXT NOT NULL, `cycle_id` TEXT NOT NULL, `new_cycle_id` TEXT NOT NULL, `anchor_id` TEXT NOT NULL, `idempotency_key` TEXT NOT NULL, `panel_m` INTEGER NOT NULL, `observed_at` TEXT NOT NULL, `service_date` TEXT NOT NULL, `work_type` TEXT NOT NULL, `notes` TEXT, `next_mode` TEXT, `next_interval_m` INTEGER, `next_interval_months` INTEGER, `next_zone` TEXT, `state` TEXT NOT NULL, `base_version` INTEGER, `last_error` TEXT, `created_at_ms` INTEGER NOT NULL, PRIMARY KEY(`service_id`))",
+        "fields": [
+          {
+            "fieldPath": "serviceId",
+            "columnName": "service_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vehicleId",
+            "columnName": "vehicle_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cycleId",
+            "columnName": "cycle_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "newCycleId",
+            "columnName": "new_cycle_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "anchorId",
+            "columnName": "anchor_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "idempotencyKey",
+            "columnName": "idempotency_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "panelM",
+            "columnName": "panel_m",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "observedAtUtc",
+            "columnName": "observed_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "serviceDate",
+            "columnName": "service_date",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "workType",
+            "columnName": "work_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notes",
+            "columnName": "notes",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "nextMode",
+            "columnName": "next_mode",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "nextIntervalM",
+            "columnName": "next_interval_m",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "nextIntervalMonths",
+            "columnName": "next_interval_months",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "nextZone",
+            "columnName": "next_zone",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "state",
+            "columnName": "state",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "baseVersion",
+            "columnName": "base_version",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lastError",
+            "columnName": "last_error",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "createdAtMs",
+            "columnName": "created_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "service_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_service_draft_vehicle_id",
+            "unique": false,
+            "columnNames": [
+              "vehicle_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_service_draft_vehicle_id` ON `${TABLE_NAME}` (`vehicle_id`)"
+          },
+          {
+            "name": "index_service_draft_idempotency_key",
+            "unique": true,
+            "columnNames": [
+              "idempotency_key"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_service_draft_idempotency_key` ON `${TABLE_NAME}` (`idempotency_key`)"
+          }
+        ]
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '2dd26eb6e8e75e1a80ecc9baa58891ff')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ba21dc41b0ee3d6ce0987010562a61d8')"
     ]
   }
 }

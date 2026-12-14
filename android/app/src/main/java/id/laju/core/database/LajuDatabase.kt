@@ -14,6 +14,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
+import id.laju.core.model.ReminderSummary
 import kotlinx.coroutines.flow.Flow
 import java.security.MessageDigest
 
@@ -55,6 +56,8 @@ data class VehicleSnapshotEntity(
     @ColumnInfo(name = "due_date") val dueDate: String?,
     /** Device clock when this snapshot was fetched; display freshness only, never business logic. */
     @ColumnInfo(name = "fetched_at_ms") val fetchedAtMs: Long,
+    /** IANA zone of the active cycle: its calendar decides when a time-based reminder is due. */
+    @ColumnInfo(name = "cycle_zone") val cycleZone: String? = null,
 )
 
 /**
@@ -156,13 +159,35 @@ abstract class SnapshotDao {
     @Query("DELETE FROM reminder_local WHERE vehicle_id = :vehicleId AND provisional = 1 AND (:activeCycleId IS NULL OR cycle_id <> :activeCycleId)")
     protected abstract suspend fun deleteStaleProvisionalReminders(vehicleId: String, activeCycleId: String?)
 
-    /** Snapshots are monotonic per vehicle: an older server read never overwrites a newer one. */
+    @Query("SELECT * FROM reminder_local WHERE vehicle_id = :vehicleId AND cycle_id = :cycleId")
+    protected abstract suspend fun reminder(vehicleId: String, cycleId: String): ReminderLocalEntity?
+
+    @Upsert
+    protected abstract suspend fun upsertReminder(reminder: ReminderLocalEntity)
+
+    /**
+     * Snapshots are monotonic per vehicle: an older server read never overwrites a newer one. The server's
+     * reminder for the active cycle replaces the provisional one (PRD §7.5) in the same transaction, keeping
+     * a local "read" mark the server has not seen yet.
+     */
     @Transaction
-    open suspend fun applyIfNewer(entity: VehicleSnapshotEntity): Boolean {
+    open suspend fun applyIfNewer(entity: VehicleSnapshotEntity, official: ReminderSummary? = null): Boolean {
         val current = get(entity.vehicleId)
         if (current != null && current.version > entity.version) return false
         upsert(entity)
         deleteStaleProvisionalReminders(entity.vehicleId, entity.activeCycleId)
+        if (official != null && official.cycleId == entity.activeCycleId && official.closedAtUtc == null) {
+            val local = reminder(entity.vehicleId, official.cycleId)
+            upsertReminder(
+                ReminderLocalEntity(
+                    vehicleId = entity.vehicleId,
+                    cycleId = official.cycleId,
+                    provisional = false,
+                    readAtUtc = official.readAtUtc ?: local?.readAtUtc,
+                    createdAtMs = local?.createdAtMs ?: entity.fetchedAtMs,
+                ),
+            )
+        }
         return true
     }
 
@@ -172,6 +197,13 @@ abstract class SnapshotDao {
     /** Call only after the server accepted create-vehicle or source-transfer with this source id. */
     @Upsert
     abstract suspend fun saveDeviceSource(source: DeviceSourceEntity)
+
+    @Query("SELECT * FROM vehicle_snapshot WHERE active_cycle_id IS NOT NULL AND due_date IS NOT NULL")
+    abstract suspend fun withDueDate(): List<VehicleSnapshotEntity>
+
+    /** Never replaces an existing (official or already provisional) reminder of the same cycle. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun addProvisionalReminder(reminder: ReminderLocalEntity): Long // -1 when one exists
 }
 
 @Dao
@@ -187,6 +219,10 @@ abstract class TrackingDao {
 
     @Query("SELECT COUNT(*) FROM trip_session WHERE state IN ('WAITING_FIX','RECORDING','FINALIZING','INTERRUPTED','REVIEW_REQUIRED')")
     protected abstract suspend fun unresolvedCount(): Int
+
+    /** Sessions of one vehicle that are live or still waiting for the owner's review. */
+    @Query("SELECT COUNT(*) FROM trip_session WHERE vehicle_id = :vehicleId AND state IN ('WAITING_FIX','RECORDING','FINALIZING','INTERRUPTED','REVIEW_REQUIRED')")
+    abstract suspend fun unresolvedCount(vehicleId: String): Int
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     protected abstract suspend fun insertSession(session: TripSessionEntity)
@@ -317,7 +353,54 @@ abstract class OutboxDao {
     abstract suspend fun settle(eventId: String, leaseId: String, state: String, attemptDelta: Int, retryAtMs: Long?, error: String?): Int
 
     @Query("UPDATE trip_local SET sync_state = :state, applied_seq = :appliedSeq, sync_error = :error WHERE trip_id = :tripId")
-    abstract suspend fun setTripSync(tripId: String, state: String, appliedSeq: Long?, error: String?)
+    protected abstract suspend fun setTripSync(tripId: String, state: String, appliedSeq: Long?, error: String?)
+
+    /**
+     * Outbox row and trip state change together or not at all; a lost lease (another drainer re-claimed
+     * the event) changes nothing. Prevents a trip stuck PENDING after its submission is already DONE.
+     */
+    @Transaction
+    open suspend fun settleTrip(
+        eventId: String,
+        leaseId: String,
+        state: String,
+        attemptDelta: Int,
+        retryAtMs: Long?,
+        error: String?,
+        tripState: String?,
+        appliedSeq: Long?,
+    ): Boolean {
+        if (settle(eventId, leaseId, state, attemptDelta, retryAtMs, error) != 1) return false
+        if (tripState != null) setTripSync(eventId, tripState, appliedSeq, error)
+        return true
+    }
+
+    @Query("SELECT COUNT(*) FROM outbox WHERE vehicle_id = :vehicleId AND state IN ('PENDING','RETRY','IN_FLIGHT','HOLD_AUTH')")
+    abstract suspend fun pendingCount(vehicleId: String): Int
+
+    /**
+     * Queued submissions whose fate on the server is unknown: tried before (the answer may have been lost)
+     * or restored from a backup (another device may have sent them). Not leased, so never in flight.
+     */
+    @Query(
+        """SELECT * FROM outbox WHERE command = 'SUBMIT_TRIP' AND state IN ('PENDING','RETRY')
+        AND (attempts > 0 OR last_error IS NOT NULL) ORDER BY vehicle_id, created_at_ms LIMIT 500""",
+    )
+    abstract suspend fun needsReconcile(): List<OutboxEntity>
+
+    @Query(
+        """UPDATE outbox SET state = :state, last_error = :error, retry_at_ms = NULL, lease_id = NULL,
+        lease_expires_at_ms = NULL WHERE event_id = :eventId AND state IN ('PENDING','RETRY')""",
+    )
+    protected abstract suspend fun resolveUnleased(eventId: String, state: String, error: String?): Int
+
+    /** Reconcile outcome for a queued (unleased) trip; skipped if a drainer claimed it meanwhile. */
+    @Transaction
+    open suspend fun resolveByReconcile(eventId: String, state: String, tripState: String, appliedSeq: Long?, error: String?): Boolean {
+        if (resolveUnleased(eventId, state, error) != 1) return false
+        setTripSync(eventId, tripState, appliedSeq, error)
+        return true
+    }
 
     @Query("SELECT MIN(retry_at_ms) FROM outbox WHERE state = 'RETRY'")
     abstract suspend fun nextRetryAtMs(): Long?
@@ -327,6 +410,14 @@ abstract class OutboxDao {
 
     @Query("SELECT COUNT(*) FROM outbox WHERE state IN ('PENDING','RETRY','IN_FLIGHT','HOLD_AUTH')")
     abstract fun observeQueued(): Flow<Int>
+
+    /** Everything a local wipe would lose that the server does not have yet. */
+    @Query(
+        """SELECT (SELECT COUNT(*) FROM outbox WHERE state IN ('PENDING','RETRY','IN_FLIGHT','HOLD_AUTH'))
+        + (SELECT COUNT(*) FROM trip_session WHERE state IN ('WAITING_FIX','RECORDING','FINALIZING','INTERRUPTED','REVIEW_REQUIRED'))
+        + (SELECT COUNT(*) FROM service_draft WHERE state = 'DRAFT')""",
+    )
+    abstract suspend fun unsyncedCount(): Int
 }
 
 @Dao
@@ -352,6 +443,162 @@ abstract class ProjectionDao {
     abstract fun observeReminders(vehicleId: String): Flow<List<ReminderLocalEntity>>
 }
 
+data class OutboxKey(
+    @ColumnInfo(name = "event_id") val eventId: String,
+    @ColumnInfo(name = "idempotency_key") val idempotencyKey: String,
+)
+
+data class TripBody(
+    @ColumnInfo(name = "trip_id") val tripId: String,
+    @ColumnInfo(name = "canonical_body") val canonicalBody: String,
+)
+
+/** Export and validated merge-restore (SECURITY §10.3). Never touches sessions or the device writer source. */
+@Dao
+abstract class BackupDao {
+    @Query("SELECT * FROM vehicle_snapshot ORDER BY vehicle_id")
+    protected abstract suspend fun snapshots(): List<VehicleSnapshotEntity>
+
+    @Query("SELECT * FROM trip_local ORDER BY created_at_ms, trip_id")
+    abstract suspend fun trips(): List<TripLocalEntity>
+
+    @Query("SELECT * FROM outbox WHERE state IN ('PENDING','RETRY','IN_FLIGHT','HOLD_AUTH') ORDER BY created_at_ms")
+    protected abstract suspend fun pendingOutbox(): List<OutboxEntity>
+
+    @Query("SELECT * FROM reminder_local ORDER BY vehicle_id, cycle_id")
+    protected abstract suspend fun reminders(): List<ReminderLocalEntity>
+
+    data class ExportData(
+        val vehicles: List<VehicleSnapshotEntity>,
+        val trips: List<TripLocalEntity>,
+        val outbox: List<OutboxEntity>,
+        val reminders: List<ReminderLocalEntity>,
+    )
+
+    /** One read transaction so the backup never pairs a trip with a missing or stale queue entry. */
+    @Transaction
+    open suspend fun exportData() = ExportData(snapshots(), trips(), pendingOutbox(), reminders())
+
+    @Query("SELECT trip_id, canonical_body FROM trip_local")
+    protected abstract suspend fun tripBodies(): List<TripBody>
+
+    @Query("SELECT event_id, idempotency_key FROM outbox")
+    protected abstract suspend fun outboxKeys(): List<OutboxKey>
+
+    @Query("SELECT * FROM vehicle_snapshot WHERE vehicle_id = :vehicleId")
+    protected abstract suspend fun snapshot(vehicleId: String): VehicleSnapshotEntity?
+
+    @Upsert
+    protected abstract suspend fun upsertSnapshot(entity: VehicleSnapshotEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun insertTrips(trips: List<TripLocalEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun insertOutbox(events: List<OutboxEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun insertReminders(reminders: List<ReminderLocalEntity>)
+
+    @Transaction
+    open suspend fun plan(manifest: id.laju.core.backup.BackupManifest): id.laju.core.backup.RestorePlan =
+        id.laju.core.backup.RestorePlan.plan(
+            manifest,
+            tripBodies().associate { it.tripId to it.canonicalBody },
+            outboxKeys().associate { it.eventId to it.idempotencyKey },
+        )
+
+    /** Plans and applies atomically: any failure rolls the whole restore back; running it twice adds nothing. */
+    @Transaction
+    open suspend fun restore(manifest: id.laju.core.backup.BackupManifest): id.laju.core.backup.RestorePlan {
+        val plan = plan(manifest)
+        for (v in plan.vehicles) {
+            val current = snapshot(v.vehicleId)
+            if (current == null || current.version < v.version) upsertSnapshot(v) // never roll a snapshot back
+        }
+        insertTrips(plan.newTrips)
+        insertOutbox(plan.newOutbox)
+        // A provisional reminder is only meaningful for the cycle that is still open after the merge.
+        insertReminders(plan.reminders.filter { !it.provisional || snapshot(it.vehicleId)?.activeCycleId == it.cycleId })
+        return plan
+    }
+}
+
+object ServiceDraftState {
+    const val DRAFT = "DRAFT"
+    const val SENT = "SENT"
+    const val CONFLICT = "CONFLICT"
+    const val REJECTED = "REJECTED"
+}
+
+/**
+ * Offline maintenance record (PRD F08, U52). A draft never closes the official cycle: it is committed online
+ * only after the vehicle's trips are resolved and the cycle is revalidated. IDs and the Idempotency-Key are
+ * fixed at creation; [baseVersion] is frozen at the first send, so every retry is byte-identical.
+ */
+@Entity(tableName = "service_draft", indices = [Index("vehicle_id"), Index(value = ["idempotency_key"], unique = true)])
+data class ServiceDraftEntity(
+    @PrimaryKey @ColumnInfo(name = "service_id") val serviceId: String,
+    @ColumnInfo(name = "vehicle_id") val vehicleId: String,
+    @ColumnInfo(name = "cycle_id") val cycleId: String,
+    @ColumnInfo(name = "new_cycle_id") val newCycleId: String,
+    @ColumnInfo(name = "anchor_id") val anchorId: String,
+    @ColumnInfo(name = "idempotency_key") val idempotencyKey: String,
+    @ColumnInfo(name = "panel_m") val panelM: Long,
+    @ColumnInfo(name = "observed_at") val observedAtUtc: String,
+    @ColumnInfo(name = "service_date") val serviceDate: String,
+    @ColumnInfo(name = "work_type") val workType: String,
+    val notes: String?,
+    @ColumnInfo(name = "next_mode") val nextMode: String?,
+    @ColumnInfo(name = "next_interval_m") val nextIntervalM: Long?,
+    @ColumnInfo(name = "next_interval_months") val nextIntervalMonths: Int?,
+    @ColumnInfo(name = "next_zone") val nextZone: String?,
+    val state: String = ServiceDraftState.DRAFT,
+    @ColumnInfo(name = "base_version") val baseVersion: Long? = null,
+    @ColumnInfo(name = "last_error") val lastError: String? = null,
+    @ColumnInfo(name = "created_at_ms") val createdAtMs: Long,
+)
+
+@Dao
+abstract class ServiceDraftDao {
+    @Query("SELECT * FROM service_draft WHERE service_id = :serviceId")
+    abstract suspend fun get(serviceId: String): ServiceDraftEntity?
+
+    @Query("SELECT * FROM service_draft WHERE vehicle_id = :vehicleId AND state = 'DRAFT' LIMIT 1")
+    abstract suspend fun openFor(vehicleId: String): ServiceDraftEntity?
+
+    @Query("SELECT * FROM service_draft WHERE vehicle_id = :vehicleId ORDER BY created_at_ms DESC")
+    abstract fun observe(vehicleId: String): Flow<List<ServiceDraftEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    protected abstract suspend fun insert(draft: ServiceDraftEntity)
+
+    /** At most one open draft per vehicle: a second one would describe the same service twice. */
+    @Transaction
+    open suspend fun create(draft: ServiceDraftEntity): Boolean {
+        if (openFor(draft.vehicleId) != null) return false
+        insert(draft)
+        return true
+    }
+
+    /** Pins the base version the next send will carry (only after the server proved nothing was applied). */
+    @Query("UPDATE service_draft SET base_version = :baseVersion WHERE service_id = :serviceId AND state = 'DRAFT'")
+    abstract suspend fun pinBaseVersion(serviceId: String, baseVersion: Long): Int
+
+    @Query("UPDATE service_draft SET state = :state, last_error = :error WHERE service_id = :serviceId AND state = 'DRAFT'")
+    abstract suspend fun settle(serviceId: String, state: String, error: String?): Int
+
+    /**
+     * Discards a draft the server provably does not hold: never sent, or settled as CONFLICT/REJECTED.
+     * A sent DRAFT (outcome unknown) and a SENT draft are kept; commit again to learn the outcome.
+     */
+    @Query(
+        """DELETE FROM service_draft WHERE service_id = :serviceId
+        AND (state IN ('CONFLICT','REJECTED') OR (state = 'DRAFT' AND base_version IS NULL))""",
+    )
+    abstract suspend fun discard(serviceId: String): Int
+}
+
 @Database(
     entities = [
         VehicleSnapshotEntity::class,
@@ -360,6 +607,7 @@ abstract class ProjectionDao {
         TripLocalEntity::class,
         OutboxEntity::class,
         ReminderLocalEntity::class,
+        ServiceDraftEntity::class,
     ],
     version = 1,
     exportSchema = true,
@@ -369,6 +617,8 @@ abstract class LajuDatabase : RoomDatabase() {
     abstract fun tracking(): TrackingDao
     abstract fun outbox(): OutboxDao
     abstract fun projection(): ProjectionDao
+    abstract fun backup(): BackupDao
+    abstract fun serviceDrafts(): ServiceDraftDao
 
     companion object {
         /** Account isolation (ARCHITECTURE §6.1, U43): file name derives from a hash of the verified owner id. */
