@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
+import java.net.URLEncoder
 
 data class AuthTokens(
     val ownerId: String,
@@ -15,6 +16,9 @@ data class AuthTokens(
 
 sealed interface AuthResult {
     data class Ok(val tokens: AuthTokens) : AuthResult
+
+    /** Email registration was accepted. Tokens are present only when confirmation is disabled. */
+    data class SignUpAccepted(val ownerId: String?, val needsConfirmation: Boolean) : AuthResult
 
     /** Wrong email/password on sign-in (never says which, SECURITY §3.1). */
     data object InvalidCredentials : AuthResult
@@ -28,7 +32,8 @@ sealed interface AuthResult {
 
 /**
  * Minimal Supabase Auth (GoTrue) client over the same platform HTTP stack as LajuApiClient (no second stack).
- * Closed registration: there is deliberately no sign-up call (SECURITY §3.1).
+ * Production keeps signup closed. The additive sign-up call is used only when the owner-approved local
+ * preview overlay enables email confirmation and provisioning.
  */
 class GoTrueClient(
     supabaseUrl: String,
@@ -50,6 +55,34 @@ class GoTrueClient(
 
     fun signIn(email: String, password: String): AuthResult =
         token("password", JSONObject().put("email", email).put("password", password), AuthResult.InvalidCredentials)
+
+    /**
+     * Additive self-registration hook for the separately approved local signup profile.
+     * The normal project configuration keeps signup disabled, so that server remains closed.
+     */
+    fun signUp(email: String, password: String): AuthResult = try {
+        requestJson("$authBase/signup", JSONObject().put("email", email).put("password", password))
+    } catch (_: IOException) {
+        AuthResult.Unavailable
+    } catch (_: JSONException) {
+        AuthResult.Unavailable
+    }
+
+    /** Build the Supabase PKCE authorization URL. Provider enablement remains a server setting. */
+    fun googleAuthorizeUrl(redirectUri: String, state: String, codeChallenge: String): String {
+        val q = listOf(
+            "provider" to "google",
+            "redirect_to" to redirectUri,
+            "flow_type" to "pkce",
+            "code_challenge" to codeChallenge,
+            "code_challenge_method" to "S256",
+            "state" to state,
+        ).joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, Charsets.UTF_8.name())}" }
+        return "$authBase/authorize?$q"
+    }
+
+    fun exchangePkce(code: String, verifier: String): AuthResult =
+        token("pkce", JSONObject().put("auth_code", code).put("code_verifier", verifier), AuthResult.InvalidCredentials)
 
     fun refresh(refreshToken: String): AuthResult =
         token("refresh_token", JSONObject().put("refresh_token", refreshToken), AuthResult.SessionRevoked)
@@ -95,6 +128,39 @@ class GoTrueClient(
         AuthResult.Unavailable
     } catch (_: IllegalArgumentException) {
         AuthResult.Unavailable
+    }
+
+    private fun requestJson(url: String, body: JSONObject): AuthResult {
+        val conn = open(url).apply {
+            requestMethod = "POST"
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        }
+        try {
+            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val raw = (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (conn.responseCode !in 200..299) {
+                return when (conn.responseCode) {
+                    400, 401, 403, 422 -> AuthResult.InvalidCredentials
+                    else -> AuthResult.Unavailable
+                }
+            }
+            val json = JSONObject(raw)
+            val user = json.optJSONObject("user")
+            val userId = user?.optString("id")?.takeIf { UUID.matches(it.lowercase()) }?.lowercase()
+            val access = json.optString("access_token").takeIf { it.isNotBlank() }
+            val refresh = json.optString("refresh_token").takeIf { it.isNotBlank() }
+            if (access != null && refresh != null && userId != null) {
+                val expires = json.optLong("expires_in", 0L)
+                if (expires !in 1..86_400) return AuthResult.Unavailable
+                return AuthResult.Ok(AuthTokens(userId, access, refresh, nowMs() + expires * 1_000))
+            }
+            return if (userId != null) AuthResult.SignUpAccepted(userId, needsConfirmation = true)
+            else AuthResult.Unavailable
+        } finally {
+            conn.disconnect()
+        }
     }
 
     private fun open(url: String) = (URI(url).toURL().openConnection() as HttpURLConnection).apply {

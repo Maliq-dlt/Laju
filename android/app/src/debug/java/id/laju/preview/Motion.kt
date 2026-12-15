@@ -53,18 +53,21 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 // #61 Analog Spring Gauge + #59 Scrubbing Sparkline -> statistics
 // #37 Optics Toggle                                 -> switches (thumb glides, track fades)
 internal object Motion {
-    const val Screen = 200   // page and sheet content crossfade
+    const val Charge = 920
+    const val Open = 880
+    const val Screen = 220   // page and sheet content crossfade
     const val Tab = 140      // tab crossfade
-    const val Lens = 260     // segment and dot travel
+    const val Travel = 360   // shared-axis position, independent of opacity
+    const val Lens = 320     // segment and dot travel
     const val Stretch = 140  // Liquid Tab Pill: lens stretches for 140ms, then settles
-    const val Vehicle = 180  // vehicle photo crossfade
+    const val Vehicle = 200  // vehicle photo crossfade
     const val Reveal = 220   // Text Reveal: name rises 8dp and fades in
     const val Digit = 230    // Odometer Counter: each digit rolls
     const val DigitStep = 12 // Odometer Counter: stagger between digits
     const val Press = 100    // tonal press + .975 scale, hover tone in
     const val Release = 220  // tone fades back out after hover or press
-    const val Sheet = 235    // sheet rise (@keyframes rise)
-    const val SheetOut = 180 // sheet exit (dialog range 150–200)
+    const val Sheet = 310    // sheet rise (@keyframes rise)
+    const val SheetOut = 200 // sheet exit (dialog range 150–200)
     const val ScrimOut = 120 // backdrop leaves a little ahead of the sheet
     const val Scrim = 200    // backdrop fade
     const val Ring = 600     // one-off progress ring fill
@@ -88,6 +91,10 @@ internal fun <T> ease(ms: Int, delay: Int = 0): FiniteAnimationSpec<T> =
 // Opacity uses CSS "ease" (cubic-bezier(.25,.1,.25,1)) as ScreenBench does for
 // opacity (Text Reveal: "opacity .35s ease"). It starts gently, so a fade never
 // pops in its first frame the way the movement curve would.
+private val TravelCurve = CubicBezierEasing(.30f, .08f, .28f, 1f)
+internal fun <T> travel(ms: Int): FiniteAnimationSpec<T> =
+    if (ms <= 0) snap() else tween(ms, easing = TravelCurve)
+
 internal val FadeEase = CubicBezierEasing(.25f, .1f, .25f, 1f)
 internal fun <T> fade(ms: Int, delay: Int = 0): FiniteAnimationSpec<T> =
     if (ms <= 0) snap() else tween(ms, delay, FadeEase)
@@ -112,21 +119,22 @@ internal val LocalReduce = staticCompositionLocalOf { false }
 
 // Page transition for every screen inside the sheet. Fade-through with a small
 // shared-axis drift: going deeper the new page drifts in from the right (about
-// 6dp), going back it comes from the left. The sheet height follows with the
+// 5% of the width), going back it comes from the left. The sheet height follows with the
 // same curve. The outgoing page keeps its own frozen data; live data such as GPS
 // updates on the same page never animate (0 ms).
 @Composable internal fun PageFade(current: PreviewState, change: Change, modifier: Modifier,
     content: @Composable BoxScope.(PreviewState, Change) -> Unit) {
     val screen = motion(Motion.Screen)
+    val distanceTime = motion(Motion.Travel)
     AnimatedContent(current, modifier, contentKey = { it.page to it.confirmed }, transitionSpec = {
         if (screen == 0) (EnterTransition.None togetherWith ExitTransition.None).using(SizeTransform(false) { _, _ -> snap() })
         else {
             val back = targetState.page != initialState.page && targetState.page == initialState.returnPage
             val dir = if (back) -1 else 1
             // Fade old text early so the two pages do not remain superimposed.
-            (fadeIn(fade(screen)) + slideInHorizontally(ease(screen)) { dir * it / 60 })
-                .togetherWith(fadeOut(fade(screen * 2 / 3)) + slideOutHorizontally(ease(screen)) { -dir * it / 90 })
-                .using(SizeTransform(clip = false) { _, _ -> ease(screen) })
+            (fadeIn(fade(screen)) + slideInHorizontally(travel(distanceTime)) { dir * it / 20 })
+                .togetherWith(fadeOut(fade(screen * 2 / 3)) + slideOutHorizontally(travel(distanceTime)) { -dir * it / 32 })
+                .using(SizeTransform(clip = false) { _, _ -> travel(distanceTime) })
         }
     }, label = "page") { shown ->
         val active = (shown.page to shown.confirmed) == (current.page to current.confirmed)

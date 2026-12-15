@@ -8,17 +8,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,7 +24,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource as s
@@ -59,35 +50,51 @@ private fun Modifier.studioFloor(light: Color, shadow: Color) = drawBehind {
         topLeft = Offset((size.width - w) / 2, size.height * .84f), size = Size(w, size.height * .12f))
 }
 
-@Composable internal fun Studio(index: Int, height: Dp) {
+@Composable private fun StudioFloor(height: Dp, content: @Composable () -> Unit) {
     val light = Color.White.copy(alpha = if (palette == StudioNight) .06f else .55f)
     val shadow = Color.Black.copy(alpha = if (palette == StudioNight) .45f else .16f)
     Box(Modifier.fillMaxWidth().height(height).studioFloor(light, shadow), contentAlignment = Alignment.Center) {
-        // Vehicle change: light crossfade only, no slide or zoom.
-        Crossfade(index, Modifier.fillMaxSize(), fade(motion(Motion.Vehicle)), label = "vehiclePhoto") { vehicle ->
-            Image(painterResource(vehiclePhoto(vehicle)), null,
-                Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 6.dp), contentScale = ContentScale.Fit)
-        }
+        content()
     }
+}
+
+@Composable private fun StudioPhoto(index: Int) {
+    Image(painterResource(vehiclePhoto(index)), null,
+        Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 6.dp), contentScale = ContentScale.Fit)
+}
+
+@Composable internal fun Studio(index: Int, height: Dp) {
+    StudioFloor(height) { StudioPhoto(index) }
 }
 
 // Home hero from design test.zip: name, estimate, photo, arrows with dots.
 @Composable internal fun VehicleHeader(state: PreviewState, set: Change) {
     val i = state.index
     val locked = state.locked
+    var direction by remember { mutableIntStateOf(1) }
+    fun select(step: Int) {
+        direction = step
+        set(state.pick(state.neighbour(step)))
+    }
     val heightPx = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
     val compact = with(androidx.compose.ui.platform.LocalDensity.current) { heightPx.toDp() <= 840.dp }
+    val photo = remember { SwipeMotion(i) }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.fillMaxWidth().padding(top = if (compact) 6.dp else 18.dp).semantics(mergeDescendants = true) {},
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // Text Reveal (ScreenBench #26), calm: the new name rises 8dp and fades in once.
-            val reveal = motion(Motion.Reveal)
-            val leave = motion(Motion.Vehicle) / 2
-            AnimatedContent(i, transitionSpec = {
-                (fadeIn(fade(reveal)) + slideInVertically(ease(reveal)) { it / 6 }).togetherWith(fadeOut(fade(leave)))
-            }, label = "name") { n ->
-                Text(vehicleName(n), Modifier.fillMaxWidth().semantics { heading() }, style = Display,
-                    textAlign = TextAlign.Center, color = ink)
+            // Share the photo's drag and settle clock, including partial and cancelled swipes.
+            Box(Modifier.fillMaxWidth().clipToBounds(), contentAlignment = Alignment.Center) {
+                for (n in listOf(photo.from, photo.to).distinct()) {
+                    if (n !in state.garage.indices) continue
+                    key(n) {
+                        Text(vehicleName(n), Modifier.fillMaxWidth().graphicsLayer {
+                            val d = titleOffset(if (photo.from == n) -photo.fraction else 1f - photo.fraction)
+                            translationY = photo.direction * d * size.height
+                            alpha = 1f - .65f * kotlin.math.abs(d)
+                        }.then(if (n == i) Modifier.semantics { heading() } else Modifier.clearAndSetSemantics { }),
+                            style = Display, textAlign = TextAlign.Center, color = ink)
+                    }
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Glyph(if (locked) R.drawable.ic_lock_key else R.drawable.ic_gauge, ink, 18)
@@ -96,18 +103,17 @@ private fun Modifier.studioFloor(light: Color, shadow: Color) = drawBehind {
                 Text(" · " + if (fromZero) "Jarak tercatat" else s(R.string.estimate), style = Label, color = ink)
             }
         }
-        // Swipe left or right on the photo to change vehicle (same as the arrows).
-        Box(Modifier.fillMaxWidth().pointerInput(locked, i, state.garage) {
-            if (locked) return@pointerInput
-            var total = 0f
-            detectHorizontalDragGestures(onDragStart = { total = 0f }, onDragEnd = {
-                if (total < -60f) set(state.pick(state.neighbour(1)))
-                else if (total > 60f) set(state.pick(state.neighbour(-1)))
-            }) { _, amount -> total += amount }
-        }) { Studio(i, if (compact) 176.dp else 232.dp) }
+        val photo = remember { SwipeMotion(i) }
+        val canChange = !locked && LocalAccount.current?.starting != true
+        StudioFloor(if (compact) 176.dp else 232.dp) {
+            SwipePages(i, state.garage.size, canChange, photo, Modifier.fillMaxSize(),
+                loop = true, step = direction, select = { set(state.pick(it)) }) { index, _ ->
+                StudioPhoto(index)
+            }
+        }
         if (!locked && state.garage.size > 1) Row(Modifier.width(184.dp), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
-            Arrow(R.drawable.ic_caret_left, s(R.string.previous)) { set(state.pick(state.neighbour(-1))) }
+            Arrow(R.drawable.ic_caret_left, s(R.string.previous)) { select(-1) }
             Row(Modifier.clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 if (state.garage.size > 7) Text("${i + 1} / ${state.garage.size}", style = Label, color = subdued)
                 else state.garage.indices.forEach { n ->
@@ -116,7 +122,7 @@ private fun Modifier.studioFloor(light: Color, shadow: Color) = drawBehind {
                     Box(Modifier.height(7.dp).width(width).background(tone, RoundedCornerShape(7.dp)))
                 }
             }
-            Arrow(R.drawable.ic_caret_right, s(R.string.next)) { set(state.pick(state.neighbour(1))) }
+            Arrow(R.drawable.ic_caret_right, s(R.string.next)) { select(1) }
         }
     }
 }

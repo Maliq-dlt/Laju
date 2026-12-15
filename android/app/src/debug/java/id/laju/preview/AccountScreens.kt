@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -29,7 +30,7 @@ import java.util.Locale
 internal fun observationTime(now: Instant = Instant.now()) =
     now.truncatedTo(java.time.temporal.ChronoUnit.MILLIS).toString()
 
-@Composable private fun Entry(content: @Composable ColumnScope.() -> Unit) {
+@Composable internal fun Entry(content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
         androidx.compose.ui.graphics.Color(palette.heroTop), base))).safeDrawingPadding().imePadding(),
         contentAlignment = Alignment.TopCenter) {
@@ -54,18 +55,65 @@ internal fun observationTime(now: Instant = Instant.now()) =
 }
 
 @Composable internal fun SignIn(model: AccountModel) = Entry {
-    Studio(0, 168.dp)
-    Heading("Masuk ke Strive", "Gunakan akun yang sudah didaftarkan oleh tim.")
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    var register by rememberSaveable { mutableStateOf(false) }
+    var displayName by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var confirmation by rememberSaveable { mutableStateOf("") }
+    Spacer(Modifier.height(36.dp))
+    Glyph(R.drawable.ic_lock_key, ink, 38)
+    Heading(if (register) "Buat akun Strive" else "Masuk ke Strive",
+        if (register) "Daftarkan email, konfirmasi dari kotak masuk, lalu masuk ke garasi Anda."
+        else "Gunakan email yang sudah terdaftar untuk membuka garasi Anda.")
+    if (!model.configured) {
+        Notice("Koneksi akun belum dikonfigurasi. Garasi terkunci. Jangan masukkan kredensial di versi ini.", warning = true)
+        OutlinedTextField("", {}, Modifier.fillMaxWidth(), enabled = false, label = { Text("Email") })
+        OutlinedTextField("", {}, Modifier.fillMaxWidth(), enabled = false, label = { Text("Kata sandi") })
+        Action("Masuk", enabled = false) {}
+        Action("Lanjutkan dengan Google", primary = false, enabled = false) {}
+        AccessHelp(register) { register = !register }
+        return@Entry
+    }
+    if (register) Input("Nama tampilan", displayName, max = 48) { displayName = it }
     Input("Email", email, KeyboardType.Email, 254) { email = it }
     Input("Kata sandi", password, KeyboardType.Password, 512) { password = it }
+    if (register) Input("Konfirmasi kata sandi", confirmation, KeyboardType.Password, 512) { confirmation = it }
+    model.registrationMessage?.let { Notice(it) }
     model.error?.let { Notice(it, warning = true) }
-    Action(if (model.signing) "Memeriksa akun…" else "Masuk", R.drawable.ic_arrow_right,
-        enabled = !model.signing && email.contains('@') && password.isNotEmpty()) {
-        model.login(email, password)
+    Action(if (register) {
+        if (model.registering) "Mendaftarkan…" else "Daftar"
+    } else if (model.signing) "Memeriksa akun…" else "Masuk", R.drawable.ic_arrow_right,
+        enabled = !model.signing && !model.registering && email.contains('@') && password.isNotEmpty() &&
+            (!register || displayName.isNotBlank() && password == confirmation && password.length >= 8)) {
+        if (register) model.register(email, password, confirmation) else model.login(email, password)
         password = ""
+        confirmation = ""
     }
+    Action(if (model.oauthBusy) "Menunggu Google…" else "Lanjutkan dengan Google", primary = false,
+        enabled = !model.signing && !model.registering && !model.oauthBusy) { model.beginGoogle(context) }
+    AccessHelp(register) { register = !register }
+}
+
+@Composable private fun AccessHelp(register: Boolean, toggle: () -> Unit) {
+    Action(if (register) "Sudah punya akun? Masuk" else "Belum punya akun? Daftar", primary = false, click = toggle)
+    Text(if (register) "Email harus dikonfirmasi sebelum login. Google juga harus diaktifkan pada provider proyek."
+        else "Email atau Google yang belum terdaftar tidak dapat membuka aplikasi.", style = Small, color = subdued)
+}
+
+internal val LocalProfile = compositionLocalOf<VerifiedProfile?> { null }
+
+@Composable internal fun ProfilePanel(state: PreviewState) {
+    val profile = LocalProfile.current ?: return
+    Heading("Profil saya")
+    Panel {
+        Text("Email masuk", style = Small, color = subdued)
+        Text(profile.email, style = Strong, color = ink)
+        Rule()
+        PairLine("Status akun", "Aktif")
+        PairLine("Kendaraan", state.garage.size.toString())
+    }
+    Notice("Garasi, riwayat, dan jadwal servis terhubung ke akun ini.")
 }
 
 @Composable internal fun AccountStatus(a: AccountController) {
@@ -88,6 +136,7 @@ internal fun observationTime(now: Instant = Instant.now()) =
         AccountStatus(a)
         return@Entry
     }
+    LocalProfile.current?.let { Text(it.email, style = Label, color = subdued) }
     Heading("Garasi", if (a.loading || a.refreshing) "Memeriksa kendaraan tersimpan…"
         else if (a.ui.online) "Tambahkan kendaraan pertama Anda." else "Data akun belum tersedia di perangkat.")
     AccountStatus(a)
@@ -123,6 +172,13 @@ private fun AccountController.ready() = (deviceOnly || signed) && !busy && !canR
 @Composable internal fun AccountSettings(state: PreviewState, set: Change) {
     val a = LocalAccount.current ?: return
     Heading("Pengaturan", vehicleName(state.index))
+    LocalProfile.current?.let { profile ->
+        StudioList {
+            RowItem(R.drawable.ic_shield_check, "Profil saya", profile.email) {
+                set(state.copy(page = Page.PROFILE))
+            }
+        }
+    }
     StudioList {
         if (a.deviceOnly) RowItem(R.drawable.ic_device_mobile, "GPS perangkat", "Ringkasan tersimpan hanya di HP ini") {
             set(state.copy(page = Page.SYNC, returnPage = Page.SETTINGS))

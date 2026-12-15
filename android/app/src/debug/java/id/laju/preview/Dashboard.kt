@@ -7,8 +7,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -135,7 +136,8 @@ internal val LocalFleet = compositionLocalOf<List<Vehicle>> { emptyList() }
 @Composable internal fun Garage(state: PreviewState, set: Change) {
     if (state.v.live != null && !state.locked) Action("Tambah kendaraan", R.drawable.ic_car) { set(state.copy(page = Page.ADD, returnPage = Page.GARAGE)) }
     Heading(s(R.string.garage), s(if (state.locked) R.string.locked else R.string.choose_hint))
-    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val source = LocalSource.current
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         state.garage.indices.forEach { i ->
             val v = state.garage[i]
             val active = i == state.index
@@ -143,9 +145,15 @@ internal val LocalFleet = compositionLocalOf<List<Vehicle>> { emptyList() }
             val edge by androidx.compose.animation.animateColorAsState(if (active) ink else Color(palette.glassEdge),
                 fade(motion(Motion.Lens)), label = "cardEdge")
             val weight by androidx.compose.animation.core.animateDpAsState(if (active) 2.dp else 1.dp, ease(motion(Motion.Lens)), label = "cardWeight")
+            var card by remember { mutableStateOf(Rect.Zero) }
             Column(Modifier.fillMaxWidth().clip(shape).background(Color(palette.list))
+                .onGloballyPositioned { card = it.boundsInRoot() }
                 .border(weight, edge, shape)
-                .selectable(active, enabled = !state.locked, role = Role.RadioButton) { set(state.pick(i)) }
+                .clickable(enabled = !state.locked, role = Role.Button) {
+                    source.bounds = card
+                    source.page = Page.VEHICLE
+                    set(state.inspectVehicle(i))
+                }
                 .padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(palette.heroTop), Color(palette.heroBottom))))
                     .padding(horizontal = 12.dp, vertical = 8.dp)) { Studio(i, 168.dp) }
@@ -167,6 +175,24 @@ internal val LocalFleet = compositionLocalOf<List<Vehicle>> { emptyList() }
         if (!state.locked && !state.v.scheduled) RowItem(R.drawable.ic_calendar_blank, s(R.string.schedule)) { set(state.schedule()) }
         else RowItem(R.drawable.ic_bell, s(R.string.view_reminder), vehicleName(state.index)) { set(state.reminder()) }
     }
+}
+
+@Composable internal fun GarageDetail(state: PreviewState, set: Change) {
+    val v = state.v
+    Heading(vehicleName(state.index), vehicleKind(state.index))
+    Studio(state.index, 210.dp)
+    Panel {
+        PairLine("Odometer", km(v.estimate))
+        Rule()
+        PairLine("Servis berikutnya", if (v.scheduled) remaining(v) else "Belum diatur")
+        v.target?.let { PairLine("Target servis", km(it)) }
+        v.deadline?.let { PairLine("Batas waktu", it.pretty()) }
+        if (v.serviceProgress != null) ServiceMeter(v)
+    }
+    Action(if (v.scheduled) "Lihat pengingat" else "Atur jadwal servis", R.drawable.ic_wrench) {
+        set(if (v.scheduled) state.reminder() else state.schedule())
+    }
+    Action("Kembali ke garasi", R.drawable.ic_car, primary = false) { set(state.back()) }
 }
 
 @Composable private fun ServiceMeterRow(v: Vehicle) {

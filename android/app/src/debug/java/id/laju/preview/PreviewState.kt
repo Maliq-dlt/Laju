@@ -10,7 +10,7 @@ import id.laju.core.model.TripQuality
 
 // Debug-only presentation model. No repository, sensor, background job or network.
 internal enum class Page { HOME, GARAGE, HISTORY, SETTINGS, INTRO, PREPARE, RECORD, REVIEW,
-    SUMMARY, REMINDER, SERVICE, CONFIRM, SYNC, DETAIL, SCHEDULE, PRIVACY, SHOP, BOOK, ORDER, STATS, MANUAL, DATE, ADD, CORRECT, TRANSFER }
+    SUMMARY, REMINDER, SERVICE, CONFIRM, SYNC, DETAIL, SCHEDULE, PRIVACY, SHOP, BOOK, ORDER, STATS, MANUAL, DATE, ADD, CORRECT, TRANSFER, VEHICLE, PROFILE }
 internal enum class ThemeMode { SYSTEM, LIGHT, DARK }
 internal enum class Signal { GOOD, WEAK, INTERRUPTED, DENIED }
 internal enum class Category { TRIP, SERVICE }
@@ -185,6 +185,8 @@ internal data class PreviewState(
     fun pick(i: Int) = if (locked || i !in garage.indices) this else copy(
         index = i, historyIndex = i, page = Page.HOME,
     )
+    fun inspectVehicle(i: Int) = if (locked || i !in garage.indices || page != Page.GARAGE) this
+        else pick(i).copy(page = Page.VEHICLE)
     fun history() = copy(page = Page.HISTORY, historyIndex = index)
     fun statistics() = copy(page = Page.STATS, returnPage = page,
         historyIndex = if (page == Page.HISTORY) historyIndex else index)
@@ -243,6 +245,8 @@ internal data class PreviewState(
         )).copy(page = Page.DETAIL, returnPage = Page.HOME, selected = 0, edit = null, confirmed = true)
     }
     fun back() = when (page) {
+        Page.VEHICLE -> copy(page = Page.GARAGE)
+        Page.PROFILE -> copy(page = Page.SETTINGS)
         Page.ADD, Page.CORRECT, Page.TRANSFER -> copy(page = returnPage)
         Page.REMINDER -> copy(page = reminderFrom)
         Page.PREPARE -> copy(page = prepareFrom)

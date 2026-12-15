@@ -1,11 +1,12 @@
 package id.laju.preview
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
+import android.view.Window
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -15,10 +16,20 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -26,49 +37,131 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.laju.R
-import kotlinx.coroutines.delay
+
+internal val LocalOpening = compositionLocalOf { false }
+internal val OpeningCurve = CubicBezierEasing(.26f, .05f, .39f, 1f)
+
+// The aperture leads the content. The last part of the zoom coasts to rest.
+private val DashboardCurve = CubicBezierEasing(.31f, 0f, .51f, 1f)
+internal fun dashboardProgress(time: Float) = DashboardCurve.transform(time)
+internal fun dashboardScale(time: Float) = .34f + .66f * dashboardProgress(time)
+
+internal fun coverRadius(width: Float, height: Float, x: Float, y: Float) =
+    kotlin.math.hypot(maxOf(x, width - x), maxOf(y, height - y)) + 2f
 
 // A visual entry gesture only. Never gate a running recorder or an interrupted journey.
-@Composable internal fun StartScreen(skip: Boolean, content: @Composable () -> Unit) {
+@Composable internal fun StartScreen(window: Window, skip: Boolean, content: @Composable () -> Unit) {
     var entered by rememberSaveable { mutableStateOf(skip) }
     var charging by rememberSaveable { mutableStateOf(false) }
-    val duration = motion(1800)
-    val progress = remember { Animatable(0f) }
+    val duration = motion(Motion.Charge)
+    val revealDuration = motion(Motion.Open)
+    val progress = rememberSaveable(
+        saver = Saver<Animatable<Float, AnimationVector1D>, Float>(save = { it.value }, restore = { Animatable(it) })
+    ) { Animatable(0f) }
+    val reveal = rememberSaveable { mutableFloatStateOf(0f) }
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    var dial by remember { mutableStateOf(Offset.Zero) }
+    val lightBackground by remember { derivedStateOf { reveal.floatValue > .65f } }
+    val view = LocalView.current
+    val darkIcons = (skip || entered || lightBackground) && palette == StudioDay
+    SideEffect {
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = darkIcons
+            isAppearanceLightNavigationBars = darkIcons
+        }
+    }
     LaunchedEffect(charging, duration, skip) {
-        if (skip) entered = true
-        if (!entered && charging) {
-            if (duration > 0) {
-                progress.animateTo(1f, tween(duration, easing = LinearOutSlowInEasing))
-                delay(125)
+        if (skip || (charging && duration == 0)) {
+            entered = true
+        } else if (charging && !entered) {
+            val remaining = (duration * (1f - progress.value)).toInt()
+            progress.animateTo(1f, tween(remaining, easing = LinearEasing))
+            // Show the completed ring for a frame, then start the reveal immediately.
+            // A slow first draw must not skip the entire reveal on a cold GPU.
+            var elapsed = reveal.floatValue
+            var previous = withFrameNanos { it }
+            while (elapsed < 1f) {
+                val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+                if (scale == 0f) break
+                val current = withFrameNanos { it }
+                val deltaMs = (current - previous).coerceIn(0L, 40_000_000L) / 1_000_000f
+                previous = current
+                elapsed = (elapsed + deltaMs / (revealDuration * scale)).coerceAtMost(1f)
+                reveal.floatValue = elapsed
             }
             entered = true
         }
     }
-    Box(Modifier.fillMaxSize().background(base)) {
-        if (entered || skip) content()
-        AnimatedVisibility(!entered && !skip, enter = EnterTransition.None,
-            exit = fadeOut(fade(if (skip) 0 else motion(260)))) {
+    val covering = !skip && !entered
+    Box(Modifier.fillMaxSize().background(Color.Black).onGloballyPositioned { origin = it.positionInRoot() }) {
+        // Keep the destination laid out at its final size throughout the reveal.
+        // Fill the aperture even while the scaled page is narrower than its diameter.
+        val backdrop = Brush.verticalGradient(0f to Color(palette.heroTop), .62f to Color(palette.heroBottom))
+        val destination = if (covering) Modifier.clearAndSetSemantics { }.graphicsLayer {
+            val t = reveal.floatValue
+            val remaining = 1f - dashboardProgress(t)
+            val center = dial - origin
+            scaleX = dashboardScale(t)
+            scaleY = scaleX
+            // Place the vehicle near the dial, then settle to the native layout.
+            translationX = (center.x - size.width * .5f) * remaining
+            translationY = (center.y - size.height * .45f) * remaining
+        } else Modifier
+        Box(Modifier.fillMaxSize().background(backdrop).then(destination)) {
+            CompositionLocalProvider(LocalOpening provides covering) { content() }
+        }
+        if (covering) {
             val name = stringResource(R.string.enter_strive)
-            Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
-                Color(palette.heroTop), Color(palette.heroBottom), base)))
-                .safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+            // Replace pixels only within the black layer. The white disk becomes
+            // transparent early, before the circle approaches the screen edges.
+            Box(Modifier.matchParentSize()
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawBehind {
+                    drawRect(Color.Black)
+                    val t = reveal.floatValue
+                    if (t > 0f) {
+                        val center = dial - origin
+                        val end = coverRadius(size.width, size.height, center.x, center.y)
+                        val start = 63.dp.toPx()
+                        val radius = start + (end - start) * OpeningCurve.transform(t)
+                        val white = 1f - OpeningCurve.transform((t / .18f).coerceIn(0f, 1f))
+                        drawCircle(Color.White.copy(alpha = white), radius, center, blendMode = BlendMode.Src)
+                        // A single soft rim follows the expanding edge and dissolves.
+                        val edge = (1f - t) * (1f - white)
+                        drawCircle(Color.White.copy(alpha = .19f * edge), radius - 2.dp.toPx(),
+                            center, style = Stroke(4.dp.toPx()))
+                    }
+                }
+                .pointerInput(Unit) {
+                    // Shield underlying controls even on a second tap during the reveal.
+                    awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+                })
+            Column(Modifier.fillMaxSize().graphicsLayer {
+                compositingStrategy = CompositingStrategy.Offscreen
+                alpha = 1f - OpeningCurve.transform((reveal.floatValue / .18f).coerceIn(0f, 1f))
+            }.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(painterResource(R.drawable.strive_logo), null, Modifier.size(48.dp, 32.dp), ink)
-                    Text("Strive", color = ink, style = BrandStyle.copy(fontSize = 38.sp, lineHeight = 46.sp))
+                    Icon(painterResource(R.drawable.strive_logo), null, Modifier.size(54.dp, 36.dp), Color.White)
+                    Text(stringResource(R.string.app_name), color = Color.White, maxLines = 1,
+                        style = if (wideText) BrandStyle.copy(lineHeight = 30.sp)
+                            else BrandStyle.copy(fontSize = 42.sp, lineHeight = 52.sp, letterSpacing = (-2.1).sp))
                 }
-                Spacer(Modifier.height(38.dp))
-                Box(Modifier.widthIn(max = 400.dp).fillMaxWidth()) { Studio(0, 178.dp) }
-                Spacer(Modifier.height(32.dp))
-                val color = ink
-                val inverse = Color(palette.onPrimary)
+                Spacer(Modifier.height(72.dp))
+                val color = Color.White
+                val inverse = Color.Black
                 val percent by remember { derivedStateOf { (progress.value * 100).toInt() } }
                 Box(Modifier.size(190.dp).clip(CircleShape)
-                    .clickable(enabled = !charging, role = Role.Button, onClickLabel = name) { charging = true }
+                    .onGloballyPositioned {
+                        dial = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f)
+                    }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
+                        enabled = !charging, role = Role.Button, onClickLabel = name) {
+                        if (duration == 0) entered = true else charging = true
+                    }
                     .semantics {
                         contentDescription = name
                         if (charging) progressBarRangeInfo = ProgressBarRangeInfo(percent / 100f, 0f..1f)
@@ -88,24 +181,14 @@ import kotlinx.coroutines.delay
                             Offset(center.x-r,center.y-r), androidx.compose.ui.geometry.Size(r*2,r*2),
                             style = Stroke(w,cap = StrokeCap.Round))
                     }
-                    Box(Modifier.size(130.dp).shadow(6.dp, CircleShape).background(Brush.verticalGradient(
-                        listOf(Color(palette.primaryTop), Color(palette.primaryBottom))), CircleShape),
+                    Box(Modifier.size(126.dp).background(color, CircleShape),
                         contentAlignment = Alignment.Center) {
-                        if (charging) Text("$percent%", color = inverse, style = if (wideText) Section else Hero,
+                        if (charging) Text("$percent%", maxLines = 1, color = inverse, style = if (wideText) Strong else Hero,
                             modifier = Modifier.clearAndSetSemantics { })
-                        else Canvas(Modifier.size(44.dp)) {
-                            val stroke = 3.5.dp.toPx()
-                            val pad = 4.dp.toPx()
-                            drawArc(inverse, -53f, 286f, false, Offset(pad,pad),
-                                androidx.compose.ui.geometry.Size(size.width-pad*2, size.height-pad*2),
-                                style = Stroke(stroke, cap = StrokeCap.Round))
-                            drawLine(inverse, Offset(center.x, 1.dp.toPx()), Offset(center.x, center.y), stroke, StrokeCap.Round)
-                        }
+                        else Icon(painterResource(R.drawable.ic_play_fill), null,
+                            Modifier.size(48.dp).offset(x = (-2).dp), tint = inverse)
                     }
                 }
-                Spacer(Modifier.height(18.dp))
-                Text(stringResource(if (charging) R.string.opening_strive else R.string.tap_to_enter),
-                    style = Strong, color = subdued, textAlign = TextAlign.Center)
             }
         }
     }

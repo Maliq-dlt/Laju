@@ -14,22 +14,24 @@ import androidx.compose.animation.AnimatedVisibility
 import kotlin.math.exp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideIn
+import androidx.compose.animation.slideOut
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -51,7 +53,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource as s
 import androidx.compose.ui.semantics.*
@@ -59,51 +60,75 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
 
 internal val LocalToggleDemo = compositionLocalOf<() -> Unit> { {} }
 internal typealias Change = (PreviewState) -> Unit
 
 class MainActivity : ComponentActivity() {
+    private lateinit var accountModel: AccountModel
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val model = ViewModelProvider(this)[AccountModel::class.java]
+        accountModel = model
+        model.consumeGoogleCallback(intent?.data)
         setContent {
             val controller by model.account.collectAsStateWithLifecycle()
             val account = controller
-            var demo by rememberSaveable { mutableStateOf(false) }
-            var sample by rememberSaveable { mutableStateOf(studioStart()) }
             val recording by model.recording.collectAsStateWithLifecycle()
-            val active = account?.ui?.locked == true || recording
-            val showingDemo = demo && !model.configured && !active
-            val state = if (showingDemo) sample else account?.ui ?: PreviewState(garage = emptyList())
+            val state = account?.ui ?: PreviewState(garage = emptyList())
+            val profile = model.profile?.takeIf { it.owner == account?.owner && account.signed }
+            val active = state.locked || recording
             StriveTheme(state) {
-                StartScreen(active) {
-                    if (showingDemo) {
-                        BackHandler { if (sample.page == Page.HOME) demo = false else sample = sample.back() }
-                        CompositionLocalProvider(LocalToggleDemo provides {
-                            account?.let { it.navigate(it.ui.copy(page = Page.HOME, theme = sample.theme, reduce = sample.reduce)) }
-                            demo = false
-                        }) {
-                            Shell(sample) { sample = it }
-                        }
-                    } else if (account == null) SignIn(model)
-                    else key(account) {
-                        BackHandler(state.page != Page.HOME || state.locked) { account.navigate(state.back()) }
-                        CompositionLocalProvider(LocalAccount provides account, LocalToggleDemo provides {
-                            if (account.deviceOnly && !account.ui.locked && !account.starting) {
-                                sample = studioStart().copy(theme = state.theme, reduce = state.reduce)
-                                demo = true
+                StartScreen(window, active) {
+                    Box(Modifier.fillMaxSize()) {
+                        if (profile != null && account != null) key(account) {
+                            BackHandler(state.page != Page.HOME || state.locked) { account.navigate(state.back()) }
+                            CompositionLocalProvider(LocalAccount provides account, LocalProfile provides profile) {
+                                val appear = remember { androidx.compose.animation.core.Animatable(0f) }
+                                val ms = motion(430)
+                                LaunchedEffect(ms) { appear.animateTo(1f, travel(ms)) }
+                                Box(Modifier.fillMaxSize().background(base)) {
+                                    Box(Modifier.fillMaxSize().graphicsLayer {
+                                        alpha = appear.value
+                                        scaleX = .965f + .035f * appear.value
+                                        scaleY = scaleX
+                                        translationY = (1f - appear.value) * size.height * .018f
+                                    }) {
+                                        if (state.garage.isEmpty()) FirstVehicle(account)
+                                        else Shell(state, account::navigate)
+                                    }
+                                }
                             }
-                        }) {
-                            if (state.garage.isEmpty()) FirstVehicle(account)
-                            else Shell(state, account::navigate)
+                        }
+                        val duration = motion(280)
+                        AnimatedVisibility(profile == null || account == null,
+                            enter = androidx.compose.animation.EnterTransition.None,
+                            exit = fadeOut(fade(duration)) + scaleOut(travel(duration), targetScale = .97f)) {
+                            if (recording) {
+                                // Allow stopping an existing trip without showing private garage data.
+                                val context = LocalContext.current
+                                Entry {
+                                    Heading("Perjalanan sedang direkam")
+                                    Action("Akhiri perjalanan", R.drawable.ic_stop_fill,
+                                        enabled = account?.stopping != true) {
+                                        if (account != null) account.stop(context)
+                                        else id.laju.core.location.TripRecorderService.stop(context)
+                                    }
+                                }
+                            } else SignIn(model)
                         }
                     }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        accountModel.consumeGoogleCallback(intent.data)
     }
 
     @Composable internal fun PreviewContent(state: PreviewState, change: Change) {
@@ -116,14 +141,7 @@ class MainActivity : ComponentActivity() {
             ThemeMode.DARK -> true
             ThemeMode.SYSTEM -> isSystemInDarkTheme()
         }
-        val view = LocalView.current
         val colors = if (dark) StudioNight else StudioDay
-        SideEffect {
-            WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = !dark
-                isAppearanceLightNavigationBars = !dark
-            }
-        }
         val scheme = if (dark) darkColorScheme() else lightColorScheme()
         val inkColor = Color(colors.onSurface)
         CompositionLocalProvider(LocalPalette provides colors, LocalReduce provides state.reduce) {
@@ -155,29 +173,32 @@ private val fills = listOf(R.drawable.ic_house_fill, R.drawable.ic_car_fill, R.d
 // One shell, one navigation, one sheet. Tabs stay in place and every follow-up
 // screen rises as a bottom sheet over them, like the dialog in design test.zip.
 @Composable private fun Shell(state: PreviewState, set: Change) {
+    val source = remember { SheetSource() }
     var lastTab by rememberSaveable { mutableStateOf(Page.HOME) }
     val open = state.page !in tabs
     val behind = if (open) lastTab else state.page
     SideEffect { if (!open) lastTab = state.page }
     val scrolls = tabs.associateWith { rememberScrollState() }
-    BoxWithConstraints(Modifier.fillMaxSize().background(base)) {
-        val sheetMax = maxHeight * .92f
-        // Tab layer. Inert while a sheet is open.
-        Box(Modifier.fillMaxSize().then(if (open) Modifier.clearAndSetSemantics { } else Modifier)) {
-            // Keep an opaque surface under the new tab. A short, shallow fade prevents ghost text.
-            val tabFade = motion(Motion.Screen)
-            AnimatedContent(behind, transitionSpec = {
-                fadeIn(fade(tabFade)).togetherWith(ExitTransition.KeepUntilTransitionsFinished)
-                    .using(androidx.compose.animation.SizeTransform(false) { _, _ -> snap() })
-            }, label = "tab") { tab ->
-                // Each layer renders its own tab; only the current one takes input.
-                val live = !open && tab == state.page
-                TabScreen(state.copy(page = tab), if (live) set else { _ -> }, scrolls.getValue(tab))
+    CompositionLocalProvider(LocalSource provides source) {
+        BoxWithConstraints(Modifier.fillMaxSize().then(if (LocalOpening.current) Modifier else Modifier.background(base))) {
+            val sheetMax = maxHeight * .92f
+            val selected = tabs.indexOf(behind)
+            val swipe = remember { SwipeMotion(selected) }
+            val enabled = !open && !state.locked && LocalAccount.current?.starting != true
+            SwipePages(selected, tabs.size, enabled, swipe,
+                Modifier.fillMaxSize().then(if (open) Modifier.clearAndSetSemantics { } else Modifier),
+                select = { index ->
+                    val page = tabs[index]
+                    set(if (page == Page.HISTORY) state.history() else state.copy(page = page, confirmed = false))
+                }) { index, active ->
+                val tab = tabs[index]
+                val shown = if (!active && tab == Page.HISTORY) state.history() else state.copy(page = tab)
+                TabScreen(shown, if (active && !open) set else { _ -> }, scrolls.getValue(tab))
             }
+            Navigation(behind, state, if (open) { _ -> } else set, swipe,
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+            SheetHost(state, set, open, sheetMax, constraints.maxWidth, constraints.maxHeight)
         }
-        Navigation(behind, state, if (open) { _ -> } else set,
-            Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
-        SheetHost(state, set, open, sheetMax)
     }
 }
 
@@ -186,7 +207,7 @@ private val fills = listOf(R.drawable.ic_house_fill, R.drawable.ic_car_fill, R.d
     val backdrop = if (home) Brush.verticalGradient(0f to Color(palette.heroTop), .62f to Color(palette.heroBottom))
         else Brush.linearGradient(0f to Color(palette.pageTop), .65f to Color(palette.background),
             start = Offset.Zero, end = Offset(900f, 1600f))
-    BoxWithConstraints(Modifier.fillMaxSize().background(backdrop)) {
+    BoxWithConstraints(Modifier.fillMaxSize().then(if (LocalOpening.current) Modifier else Modifier.background(backdrop))) {
         val gutter = if (maxWidth < 480.dp) 16.dp else 24.dp
         Column(Modifier.align(Alignment.TopCenter).widthIn(max = 620.dp).fillMaxSize().statusBarsPadding()
             .navigationBarsPadding().padding(bottom = 88.dp).verticalScroll(scroll)
@@ -196,11 +217,13 @@ private val fills = listOf(R.drawable.ic_house_fill, R.drawable.ic_car_fill, R.d
             LocalAccount.current?.let { if (it.ui.page in tabs) AccountStatus(it) }
             if (state.locked && !home) Action(s(if (state.review) R.string.review else R.string.resume),
                 R.drawable.ic_navigation_arrow_fill) { set(state.copy(page = state.current)) }
-            when (state.page) {
-                Page.GARAGE -> Garage(state, set)
-                Page.HISTORY -> History(state, set)
-                Page.SETTINGS -> if (LocalAccount.current != null) AccountSettings(state, set) else Settings(state, set)
-                else -> Home(state, set, gutter)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (home) 14.dp else 18.dp)) {
+                when (state.page) {
+                    Page.GARAGE -> Garage(state, set)
+                    Page.HISTORY -> History(state, set)
+                    Page.SETTINGS -> if (LocalAccount.current != null) AccountSettings(state, set) else Settings(state, set)
+                    else -> Home(state, set, gutter)
+                }
             }
         }
     }
@@ -223,9 +246,13 @@ private val fills = listOf(R.drawable.ic_house_fill, R.drawable.ic_car_fill, R.d
             set(state.copy(page = Page.SYNC, returnPage = state.page))
         }
         Spacer(Modifier.width(6.dp))
-        Box {
+        val source = LocalSource.current
+        var bell by remember { mutableStateOf(Rect.Zero) }
+        Box(Modifier.onGloballyPositioned { bell = it.boundsInRoot() }) {
             RoundAction(if (unread) R.drawable.ic_bell_fill else R.drawable.ic_bell,
                 s(if (unread) R.string.reminder_unread else R.string.reminder)) {
+                source.bounds = bell
+                source.page = Page.REMINDER
                 val first = state.garage.indexOfFirst { it.due && !it.read }
                 set(if (first >= 0 && !state.locked) state.copy(index = first, historyIndex = first).reminder() else state.reminder())
             }
@@ -239,7 +266,7 @@ private val fills = listOf(R.drawable.ic_house_fill, R.drawable.ic_car_fill, R.d
 }
 
 // The active pill follows a drag directly and settles without elastic deformation.
-@Composable private fun Navigation(current: Page, state: PreviewState, change: Change, modifier: Modifier) {
+@Composable private fun Navigation(current: Page, state: PreviewState, change: Change, swipe: SwipeMotion, modifier: Modifier) {
     val shape = RoundedCornerShape(40.dp)
     val index = tabs.indexOf(current).coerceAtLeast(0)
     val go by rememberUpdatedState { i: Int ->
@@ -267,14 +294,16 @@ private val fills = listOf(R.drawable.ic_house_fill, R.drawable.ic_car_fill, R.d
             ) { change, _ -> change.consume(); pointer = change.position.x }
         }) {
         val width = maxWidth / tabs.size
+        val iconsOnly = width.value < 76f * density.fontScale
         val cellPx = with(density) { width.toPx() }
         val follow = pointer.takeIf { dragging }
-        val target = if (follow != null) with(density) { (follow - cellPx / 2).coerceIn(0f, cellPx * tabs.lastIndex).toDp() }
-            else width * index
-        val x by animateDpAsState(target, if (follow != null) snap() else lens(), label = "lens")
         val rim = Brush.verticalGradient(listOf(Color.White.copy(alpha = if (night) .38f else .95f),
             Color.White.copy(alpha = if (night) .06f else .35f)))
-        Box(Modifier.offset { IntOffset(x.roundToPx(), 0) }.width(width).height(58.dp)
+        Box(Modifier.offset {
+            val position = follow?.let { (it / cellPx - .5f).coerceIn(0f, tabs.lastIndex.toFloat()) }
+                ?: swipe.position
+            IntOffset((width * position).roundToPx(), 0)
+        }.width(width).height(58.dp)
             .testTag("lens")
             .shadow(3.dp, RoundedCornerShape(32.dp), ambientColor = Color(palette.shadow), spotColor = Color(palette.shadow))
             .background(Color(palette.lens), RoundedCornerShape(32.dp))
@@ -287,14 +316,16 @@ private val fills = listOf(R.drawable.ic_house_fill, R.drawable.ic_car_fill, R.d
                     ease(motion(Motion.Press + 40)), label = "magnify")
                 val lift by animateFloatAsState(if (!calm) 0f else -1f * near, ease(motion(Motion.Press + 40)), label = "lift")
                 val color by animateColorAsState(if (selected) ink else subdued, fade(motion(Motion.Tab)), label = "tabColor")
+                val label = s(names[i])
                 Column(Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(32.dp))
+                    .then(if (iconsOnly) Modifier.semantics { contentDescription = label } else Modifier)
                     .selectable(selected, role = Role.Tab) { go(i) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
                     Box(Modifier.graphicsLayer {
                         scaleX = grow; scaleY = grow; translationY = lift * density.density
-                    }) { FadeGlyph(if (selected) fills[i] else outlines[i], color, 22) }
-                    Text(s(names[i]), color = color, maxLines = 1, textAlign = TextAlign.Center,
+                    }) { FadeGlyph(if (selected) fills[i] else outlines[i], color, if (iconsOnly) 28 else 22) }
+                    if (!iconsOnly) Text(label, color = color, maxLines = 1, textAlign = TextAlign.Center,
                         style = Small.copy(fontSize = 12.sp, lineHeight = 15.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium))
                 }
@@ -303,15 +334,43 @@ private val fills = listOf(R.drawable.ic_house_fill, R.drawable.ic_car_fill, R.d
     }
 }
 
-private class Held(var value: PreviewState)
+internal class SheetSource {
+    var bounds = Rect.Zero
+    var page: Page? = null
+}
+internal val LocalSource = compositionLocalOf { SheetSource() }
+private class Held(var value: PreviewState) {
+    var origin: Rect? = null
+    var first: Page? = null
+    var visible = false
+}
 
-// dialog in preview.css: backdrop fades (200ms), sheet rises 14dp with a fade
-// (280ms, ScreenBench ease cubic-bezier .16,1,.3,1) and leaves with a 150ms fade.
-@Composable private fun BoxScope.SheetHost(state: PreviewState, set: Change, open: Boolean, maxHeight: androidx.compose.ui.unit.Dp) {
+// Match the first panel to its actual tap target. Nested sheets retain that same anchor.
+@Composable private fun BoxScope.SheetHost(state: PreviewState, set: Change, open: Boolean,
+    maxHeight: androidx.compose.ui.unit.Dp, width: Int, height: Int) {
     val held = remember { Held(state) }
+    val source = LocalSource.current
+    if (open && !held.visible) {
+        held.first = state.page
+        held.origin = source.bounds.takeIf { source.page == state.page && !it.isEmpty }
+        source.page = null
+    }
+    held.visible = open
     if (open) held.value = state
+    val anchor = held.origin
+    val bell = anchor != null && held.first == Page.REMINDER
+    val zoom = motion(if (bell) 390 else 440)
+    val close = motion(285)
+    val start = if (bell) .11f else .68f
+    val inset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 10.dp
+    val top = with(LocalDensity.current) { inset.roundToPx() }
+    val offset: (IntSize) -> IntOffset = { size ->
+        val y = if (bell) top + size.height / 2 else height - size.height / 2
+        if (anchor == null) IntOffset.Zero else IntOffset(
+            (anchor.center.x - width / 2f).roundToInt(), (anchor.center.y - y).roundToInt())
+    }
     val shown = if (open) state else held.value
-    val rise = with(LocalDensity.current) { 8.dp.roundToPx() }
+    val rise = with(LocalDensity.current) { 22.dp.roundToPx() }
     AnimatedVisibility(open, Modifier.matchParentSize(), // The scrim follows the sheet's own curve, one frame later, so the screen
         // never darkens before the light sheet arrives.
         enter = fadeIn(fade(motion(Motion.Sheet), if (motion(Motion.Sheet) > 0) 32 else 0)),
@@ -319,10 +378,16 @@ private class Held(var value: PreviewState)
         Box(Modifier.fillMaxSize().background(Color(palette.scrim))
             .clickable(remember { MutableInteractionSource() }, null, enabled = open && !state.locked) { set(state.back()) })
     }
-    AnimatedVisibility(open, Modifier.align(Alignment.BottomCenter),
-        enter = fadeIn(fade(motion(Motion.Sheet))) + slideInVertically(ease(motion(Motion.Sheet))) { rise },
-        exit = fadeOut(fade(motion(Motion.SheetOut)))) {
-        val shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+    val placement = if (bell) Modifier.align(Alignment.TopCenter).padding(top = inset, start = 12.dp, end = 12.dp)
+        else Modifier.align(Alignment.BottomCenter)
+    AnimatedVisibility(open, placement,
+        enter = if (anchor != null) fadeIn(fade(motion(190))) + scaleIn(travel(zoom), initialScale = start) +
+            slideIn(travel(zoom), offset)
+        else fadeIn(fade(motion(Motion.Screen))) + slideInVertically(travel(motion(Motion.Sheet))) { rise },
+        exit = if (anchor != null) fadeOut(fade(close)) + scaleOut(travel(close), targetScale = start) +
+            slideOut(travel(close), offset)
+        else fadeOut(fade(motion(Motion.SheetOut))) + slideOutVertically(travel(motion(Motion.SheetOut))) { rise / 2 }) {
+        val shape = if (bell) RoundedCornerShape(30.dp) else RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
         Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().heightIn(max = maxHeight)
             .shadow(24.dp, shape, ambientColor = Color(palette.shadow), spotColor = Color(palette.shadow))
             .background(Color(palette.sheet), shape).clip(shape)
@@ -352,6 +417,8 @@ private class Held(var value: PreviewState)
 }
 
 @Composable private fun SheetContent(state: PreviewState, set: Change) {
+    if (state.page == Page.PROFILE) return ProfilePanel(state)
+    if (state.page == Page.VEHICLE) return GarageDetail(state, set)
     LocalAccount.current?.let {
         AccountSheet(it, state, set)
         return
