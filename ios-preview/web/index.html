@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Strive · Pratinjau</title>
+<link rel="preload" as="font" href="./assets/manrope.ttf" crossorigin>
+<link rel="stylesheet" href="app.css">
+<script defer src="assets/icons.js"></script>
+<script defer src="demo-auth.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<div id="phone">
+  <section id="intro" aria-label="Pembuka">
+    <div class="brand" id="wordmark">Strive</div>
+    <button id="play" aria-label="Buka Strive">
+      <svg viewBox="0 0 190 190" aria-hidden="true" class="ring">
+        <g id="ticks"></g>
+        <circle cx="95" cy="95" r="78" opacity=".1"/>
+        <circle cx="95" cy="95" r="78" id="charge" transform="rotate(-90 95 95)" stroke-dasharray="490.09" stroke-dashoffset="490.09"/>
+      </svg>
+      <span id="disc"></span>
+    </button>
+  </section>
+  <div id="viewport">
+  <section id="app" inert aria-hidden="true">
+    <header><div class="brand">Strive</div><span>Pratinjau</span><button class="glass" data-action="alerts" aria-label="Pengingat"></button></header>
+    <main tabindex="-1"></main>
+    <nav aria-label="Menu"></nav>
+  </section>
+  <div id="wake" aria-hidden="true" hidden></div>
+  </div>
+</div>
+</body>
+</html>

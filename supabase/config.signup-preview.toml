@@ -1,0 +1,19 @@
+# LOCAL-ONLY overlay for the owner-approved self-signup preview.
+# Do not replace supabase/config.toml with this file for production. It enables
+# email confirmation and Google OAuth only when the operator supplies provider
+# credentials through the local environment.
+
+[auth]
+enable_signup = true
+enable_anonymous_sign_ins = false
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+double_confirm_changes = true
+
+[auth.external.google]
+enabled = true
+client_id = "env(GOOGLE_CLIENT_ID)"
+secret = "env(GOOGLE_CLIENT_SECRET)"
+redirect_uri = "env(GOOGLE_REDIRECT_URI)"

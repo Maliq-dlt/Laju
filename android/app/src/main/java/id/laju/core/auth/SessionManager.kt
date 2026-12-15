@@ -62,6 +62,14 @@ class SessionManager(
         data object RecordingActive : SignInResult
     }
 
+    sealed interface SignUpResult {
+        data object NeedsConfirmation : SignUpResult
+        data object SignedIn : SignUpResult
+        data object Rejected : SignUpResult
+        data object Unavailable : SignUpResult
+        data object RecordingActive : SignUpResult
+    }
+
     /** Call once from Application.onCreate: reopens the last account without network. */
     fun restore() {
         val owner = vault.currentOwner() ?: return
@@ -76,20 +84,51 @@ class SessionManager(
         when (val r = auth.signIn(email, password)) {
             AuthResult.InvalidCredentials, AuthResult.SessionRevoked -> SignInResult.InvalidCredentials
             AuthResult.Unavailable -> SignInResult.Unavailable
+            is AuthResult.SignUpAccepted -> SignInResult.InvalidCredentials
+            is AuthResult.Ok -> acceptTokens(r.tokens)
+        }
+    }
+
+    /** Additive local-self-signup path. The normal project has this disabled in Auth. */
+    suspend fun signUp(email: String, password: String): SignUpResult = withContext(Dispatchers.IO) {
+        if (TripRecorderService.snapshot.value.recording) return@withContext SignUpResult.RecordingActive
+        when (val result = auth.signUp(email, password)) {
             is AuthResult.Ok -> {
-                val owner = r.tokens.ownerId
-                val previous = vault.currentOwner()
-                if (previous != null && previous != owner) closeAccount(previous) // keeps A's data, locked
-                vault.save(r.tokens)
-                vault.setCurrentOwner(owner)
-                synchronized(lock) { tokens = r.tokens }
-                // Items held for auth belong to this same owner (per-account DB), so they may now be sent.
-                database(owner).outbox().releaseAuthHolds()
-                _state.value = AuthState.SignedIn(owner)
-                OutboxSyncWorker.schedule(app, owner)
-                SignInResult.SignedIn(owner)
+                acceptTokens(result.tokens)
+                SignUpResult.SignedIn
+            }
+            is AuthResult.SignUpAccepted -> if (result.needsConfirmation) {
+                SignUpResult.NeedsConfirmation
+            } else SignUpResult.Rejected
+            AuthResult.InvalidCredentials, AuthResult.SessionRevoked -> SignUpResult.Rejected
+            AuthResult.Unavailable -> SignUpResult.Unavailable
+        }
+    }
+
+    fun googleAuthorizeUrl(pkce: PkceState): String =
+        auth.googleAuthorizeUrl("strive://auth/callback", pkce.state, pkce.challenge)
+
+    suspend fun completeGoogle(code: String, verifier: String, state: String, expectedState: String): SignInResult =
+        withContext(Dispatchers.IO) {
+            if (state != expectedState) return@withContext SignInResult.InvalidCredentials
+            when (val result = auth.exchangePkce(code, verifier)) {
+                is AuthResult.Ok -> acceptTokens(result.tokens)
+                AuthResult.InvalidCredentials, AuthResult.SessionRevoked -> SignInResult.InvalidCredentials
+                AuthResult.Unavailable, is AuthResult.SignUpAccepted -> SignInResult.Unavailable
             }
         }
+
+    private suspend fun acceptTokens(tokens: AuthTokens): SignInResult {
+        val owner = tokens.ownerId
+        val previous = vault.currentOwner()
+        if (previous != null && previous != owner) closeAccount(previous) // keeps A's data, locked
+        vault.save(tokens)
+        vault.setCurrentOwner(owner)
+        synchronized(lock) { this.tokens = tokens }
+        database(owner).outbox().releaseAuthHolds()
+        _state.value = AuthState.SignedIn(owner)
+        OutboxSyncWorker.schedule(app, owner)
+        return SignInResult.SignedIn(owner)
     }
 
     /**
@@ -178,7 +217,7 @@ class SessionManager(
                 tokens = r.tokens
                 r.tokens.accessToken
             }
-            AuthResult.SessionRevoked, AuthResult.InvalidCredentials -> {
+            AuthResult.SessionRevoked, AuthResult.InvalidCredentials, is AuthResult.SignUpAccepted -> {
                 revoke(ownerId)
                 null
             }
