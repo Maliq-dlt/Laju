@@ -22,12 +22,20 @@ internal val LocalAccount = compositionLocalOf<AccountController?> { null }
 internal class AccountModel(app: Application) : AndroidViewModel(app) {
     private val sessions = (app as LajuApp).session
     val configured = sessions != null
+    val recording = TripRecorderService.snapshot.map { it.recording }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, TripRecorderService.snapshot.value.recording)
     val account = MutableStateFlow<AccountController?>(null)
     var signing by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
         private set
     init {
+        if (!configured) {
+            val device = DeviceGarage.get(app)
+            val key = TripRecorderService.DEVICE_ONLY
+            TripRecorderService.deviceStore = { id.laju.core.data.LocalTripStore(device.database(key)) }
+            account.value = AccountController(device, key, viewModelScope) { }
+        }
         sessions?.let { manager ->
             viewModelScope.launch {
                 manager.state.collect { auth ->
@@ -91,6 +99,7 @@ internal class AccountController(
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
     private val repo = AccountRepository(sessions, owner)
     private val commands = repo.commands
+    val deviceOnly = sessions is DeviceGarage
     var signed by mutableStateOf(sessions.isSignedIn(owner))
     var ui by mutableStateOf(PreviewState(garage = emptyList()))
         private set
@@ -114,6 +123,15 @@ internal class AccountController(
 
     init {
         scope.launch {
+            if (sessions is DeviceGarage) {
+                try { withContext(Dispatchers.IO) { sessions.prepare() } }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) {
+                    loading = false
+                    message = "Garasi lokal tidak tersedia. Periksa ruang penyimpanan dan buka kembali aplikasi."
+                    return@launch
+                }
+            }
             repo.fleet().catch { message = "Garasi belum dapat dibaca. Buka kembali aplikasi."; loading = false }
                 .collect { fleet ->
                     ui = ui.rebind(fleet)
@@ -137,11 +155,14 @@ internal class AccountController(
                     followRecorder()
                 } else if (starting && rec.lastOutcome != null) {
                     starting = false
-                    message = "Rekaman belum dimulai. Periksa izin GPS dan sumber perangkat."
+                    message = if (rec.lastOutcome == "storage_failed") "Penyimpanan belum tersedia. Periksa ruang di perangkat."
+                        else "Rekaman belum dimulai. Periksa izin GPS dan sumber perangkat."
                 } else if (ui.recording || stopping) {
                     stopping = false
                     ui = ui.copy(recording = false, page = Page.HOME)
                     message = when (rec.lastOutcome) {
+                        "provider_unavailable" -> "GPS belum tersedia. Periksa izin lokasi presisi dan aktifkan GPS perangkat."
+                        "storage_failed" -> "Penyimpanan gagal. Periksa ruang di perangkat dan buka ulang untuk meninjau rekaman."
                         "Committed" -> "Perjalanan tersimpan di perangkat."
                         "NeedsReview" -> "Tinjau perjalanan sebelum disimpan."
                         else -> "Perjalanan tidak disimpan karena data belum cukup."
@@ -219,7 +240,10 @@ internal class AccountController(
         scope.launch {
             try { block() }
             catch (e: CancellationException) { throw e }
-            catch (_: Exception) { message = "Proses belum terkonfirmasi. Periksa sinkronisasi sebelum mengulang." }
+            catch (_: Exception) {
+                message = if (deviceOnly) "Belum bisa menyimpan. Periksa ruang penyimpanan perangkat."
+                    else "Proses belum terkonfirmasi. Periksa sinkronisasi sebelum mengulang."
+            }
             finally { busy = false }
         }
     }
@@ -265,8 +289,24 @@ internal class AccountController(
         }
     }
     fun repeatSend() { retry?.let { submit(retryPage, retryTarget, it) } }
-    fun create(c: CreateVehicleCommand) = submit(Page.HOME, c.vehicleId) { commands.createVehicle(c) }
-    fun schedule(c: CreateScheduleCommand) = submit(Page.HOME) { commands.createSchedule(c) }
+    private fun saveOnDevice(id: String, write: suspend () -> Unit) = runAction {
+        val origin = navigationVersion
+        withContext(Dispatchers.IO) { write() }
+        if (origin == navigationVersion && !ui.locked) {
+            ui = ui.copy(page = Page.HOME)
+            val pos = ui.garage.indexOfFirst { it.live?.id == id }
+            if (pos >= 0) ui = ui.pick(pos) else selectOnArrival = id
+        }
+        message = "Tersimpan di perangkat."
+    }
+    fun create(c: CreateVehicleCommand) {
+        if (sessions is DeviceGarage) saveOnDevice(c.vehicleId) { sessions.add(c) }
+        else submit(Page.HOME, c.vehicleId) { commands.createVehicle(c) }
+    }
+    fun schedule(c: CreateScheduleCommand) {
+        if (sessions is DeviceGarage) saveOnDevice(c.vehicleId) { sessions.schedule(c) }
+        else submit(Page.HOME) { commands.createSchedule(c) }
+    }
     fun correct(c: CorrectOdometerCommand) = submit(Page.HOME) { commands.correctOdometer(c) }
     fun commit(id: String) = submit(Page.HOME) { commands.commitServiceDraft(id) }
     fun evaluate(v: LiveVehicle) {
@@ -291,7 +331,7 @@ internal class AccountController(
     }
     fun save(input: ServiceDraftInput, cycle: String?) = runAction {
         message = when (withContext(Dispatchers.IO) { repo.save(input, cycle) }) {
-            is CloudCommands.DraftResult.Saved -> "Draf tersimpan di perangkat. Konfirmasi untuk mengirim."
+            is CloudCommands.DraftResult.Saved -> if (deviceOnly) "Draf tersimpan di perangkat." else "Draf tersimpan di perangkat. Konfirmasi untuk mengirim."
             CloudCommands.DraftResult.AlreadyOpen -> "Masih ada draf untuk kendaraan ini."
             CloudCommands.DraftResult.NoActiveCycle -> "Periksa jadwal servis dan siklus aktif."
         }
@@ -306,7 +346,7 @@ internal class AccountController(
         } else "Periksa kembali status perjalanan."
     }
     fun start(context: Context, id: String) {
-        if (!signed || busy || ui.locked || starting || ui.page != Page.PREPARE || ui.v.live?.id != id) return
+        if ((!deviceOnly && !signed) || busy || ui.locked || starting || ui.page != Page.PREPARE || ui.v.live?.id != id) return
         starting = true
         message = null
         if (!runCatching { TripRecorderService.start(context, owner, id) }.getOrDefault(false)) {

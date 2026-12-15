@@ -69,7 +69,7 @@ internal fun observationTime(now: Instant = Instant.now()) =
 }
 
 @Composable internal fun AccountStatus(a: AccountController) {
-    if (!a.signed) Notice("Sesi berakhir. Data lokal tetap ada. Keluar lalu masuk kembali untuk sinkronisasi.")
+    if (!a.deviceOnly && !a.signed) Notice("Sesi berakhir. Data lokal tetap ada. Keluar lalu masuk kembali untuk sinkronisasi.")
     if (a.busy || (a.refreshing && a.ui.page == Page.SYNC)) Text(if (a.busy) "Memproses…" else "Memperbarui data…",
         style = Small, color = subdued, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     a.message?.let { msg ->
@@ -83,6 +83,11 @@ internal fun observationTime(now: Instant = Instant.now()) =
 }
 
 @Composable internal fun FirstVehicle(a: AccountController) = Entry {
+    if (a.deviceOnly) {
+        Heading("Garasi", if (a.loading) "Membuka penyimpanan perangkat…" else "Garasi belum tersedia.")
+        AccountStatus(a)
+        return@Entry
+    }
     Heading("Garasi", if (a.loading || a.refreshing) "Memeriksa kendaraan tersimpan…"
         else if (a.ui.online) "Tambahkan kendaraan pertama Anda." else "Data akun belum tersedia di perangkat.")
     AccountStatus(a)
@@ -113,13 +118,15 @@ internal fun observationTime(now: Instant = Instant.now()) =
     }
 }
 
-private fun AccountController.ready() = signed && !busy && !canRetry && !ui.locked && !starting
+private fun AccountController.ready() = (deviceOnly || signed) && !busy && !canRetry && !ui.locked && !starting
 
 @Composable internal fun AccountSettings(state: PreviewState, set: Change) {
     val a = LocalAccount.current ?: return
     Heading("Pengaturan", vehicleName(state.index))
     StudioList {
-        RowItem(R.drawable.ic_cloud_check, "Sinkronisasi", if (state.online) "Terakhir terhubung" else "Periksa koneksi") {
+        if (a.deviceOnly) RowItem(R.drawable.ic_device_mobile, "GPS perangkat", "Ringkasan tersimpan hanya di HP ini") {
+            set(state.copy(page = Page.SYNC, returnPage = Page.SETTINGS))
+        } else RowItem(R.drawable.ic_cloud_check, "Sinkronisasi", if (state.online) "Terakhir terhubung" else "Periksa koneksi") {
             set(state.copy(page = Page.SYNC, returnPage = Page.SETTINGS))
         }
         Rule()
@@ -135,6 +142,10 @@ private fun AccountController.ready() = signed && !busy && !canRetry && !ui.lock
         verticalAlignment = Alignment.CenterVertically) {
         Text("Kurangi gerakan", Modifier.weight(1f), color = ink, style = Strong)
         CalmSwitch(state.reduce)
+    }
+    if (a.deviceOnly) {
+        Action("Lihat demo dengan data contoh", R.drawable.ic_play, primary = false, click = LocalToggleDemo.current)
+        return
     }
     var ask by remember { mutableStateOf(false) }
     Action("Keluar dari akun", primary = false, enabled = !state.locked && !a.busy) { ask = true }
@@ -162,7 +173,7 @@ private fun AccountController.ready() = signed && !busy && !canRetry && !ui.lock
                 } else Text(remaining(v), style = Hero, color = ink)
                 Panel {
                     PairLine("Di perangkat", km(v.estimate))
-                    PairLine("Tersinkron", km(v.official))
+                    PairLine(if (a.deviceOnly) "Odometer awal" else "Tersinkron", km(v.official))
                     v.target?.let { PairLine("Target servis", km(it)) }
                     v.deadline?.let { PairLine("Batas waktu", it.pretty()) }
                 }
@@ -171,27 +182,35 @@ private fun AccountController.ready() = signed && !busy && !canRetry && !ui.lock
                 else Action(if (live.draft == null) "Catat servis" else "Tinjau draf servis", R.drawable.ic_wrench) {
                     set(state.openService())
                 }
-                if (v.due && !v.read && !live.provisional) Action("Tandai dibaca", primary = false,
-                    enabled = a.ready()) { a.readReminder(live) }
-                if (v.due && live.provisional) Action("Sinkronkan", primary = false,
-                    enabled = a.ready() && !a.refreshing) {
-                    if (v.waiting.isEmpty()) a.evaluate(live) else a.refresh()
+                if (!a.deviceOnly) {
+                    if (v.due && !v.read && !live.provisional) Action("Tandai dibaca", primary = false,
+                        enabled = a.ready()) { a.readReminder(live) }
+                    if (v.due && live.provisional) Action("Sinkronkan", primary = false,
+                        enabled = a.ready() && !a.refreshing) {
+                        if (v.waiting.isEmpty()) a.evaluate(live) else a.refresh()
+                    }
+                    Action("Koreksi odometer", primary = false) { set(state.copy(page = Page.CORRECT, returnPage = state.page)) }
                 }
-                Action("Koreksi odometer", primary = false) { set(state.copy(page = Page.CORRECT, returnPage = state.page)) }
             }
             Page.SYNC -> {
-                Heading("Sinkronisasi", "Data lokal dan data terakhir dari server")
+                if (a.deviceOnly) Heading("Di perangkat", "Rekaman GPS tersimpan di HP ini dan tidak diunggah.")
+                else Heading("Sinkronisasi", "Data lokal dan data terakhir dari server")
                 state.garage.forEach { car ->
                     Panel {
                         Text(car.live!!.name, style = Section, color = ink)
                         PairLine("Di perangkat", km(car.estimate))
-                        PairLine("Tersinkron", km(car.official))
-                        PairLine("Menunggu", car.waiting.size.toString())
+                        if (a.deviceOnly) {
+                            PairLine("Odometer awal", km(car.official))
+                            PairLine("Perjalanan", car.events.size.toString())
+                        } else {
+                            PairLine("Tersinkron", km(car.official))
+                            PairLine("Menunggu", car.waiting.size.toString())
+                        }
                         if (car.events.any { it.failed }) Notice("Ada perjalanan yang ditolak atau berkonflik.", warning = true)
                         if (car.live.draft != null) Text("Ada draf servis", style = Label, color = subdued)
                     }
                 }
-                Action("Sinkronkan sekarang", R.drawable.ic_arrows_clockwise,
+                if (!a.deviceOnly) Action("Sinkronkan sekarang", R.drawable.ic_arrows_clockwise,
                     enabled = a.signed && !a.refreshing && !a.busy) { a.refresh() }
             }
             Page.PREPARE -> Prepare(a, state, live, set)
@@ -211,12 +230,16 @@ private fun AccountController.ready() = signed && !busy && !canRetry && !ui.lock
                         if (item.reason.isNotBlank()) PairLine("Catatan", item.reason)
                         item.next?.let { PairLine("Target berikutnya", km(it)) }
                     } else {
-                        PairLine("Jarak", km(item.meters))
+                        val start = Instant.ofEpochMilli(item.instant).atZone(ZoneId.systemDefault())
+                        val time = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
+                        PairLine("Mulai", time.format(start))
+                        PairLine("Selesai", time.format(start.plusSeconds(item.seconds.toLong())))
+                        PairLine("Jarak", measuredDistance(item.meters))
                         PairLine("Durasi", durationLabel(item.seconds))
                         PairLine("Rata-rata", speedText(item.meters,item.seconds))
                         PairLine("Puncak", item.peak?.let { formatSpeed(it) } ?: "—")
                         PairLine("Kualitas", if (item.partial) "Sebagian" else "Baik")
-                        PairLine("Status", when { item.failed -> "Perlu ditinjau"; item.synced -> "Tersinkron"; else -> "Menunggu" })
+                        PairLine("Status", when { a.deviceOnly -> "Tersimpan di HP"; item.failed -> "Perlu ditinjau"; item.synced -> "Tersinkron"; else -> "Menunggu" })
                     }
                 }
             }
@@ -237,16 +260,17 @@ private fun AccountController.ready() = signed && !busy && !canRetry && !ui.lock
     var step by remember { mutableStateOf("") }
     var date by remember { mutableStateOf("") }
     var months by remember { mutableStateOf("") }
-    val panel = if (distance) parseKm(last)?.takeIf { it <= v.official } else null
+    val limit = if (a.deviceOnly) v.estimate else v.official
+    val panel = if (distance) parseKm(last)?.takeIf { it <= limit } else null
     val interval = if (distance) parseKm(step)?.takeIf { it in 1..1000000000L } else null
     val day = if (time) validDate(date, v.today) else null
     val count = if (time) months.toIntOrNull()?.takeIf { it in 1..120 } else null
     Options(listOf("Jarak", "Waktu", "Keduanya"), mode) { mode = it }
     if (distance) {
-        PairLine("Odometer resmi", km(v.official))
+        PairLine(if (a.deviceOnly) "Odometer perangkat" else "Odometer resmi", km(limit))
         Input("Panel saat servis terakhir (km)", last, KeyboardType.Decimal) { last = it }
         Input("Interval servis (km)", step, KeyboardType.Decimal) { step = it }
-        if (last.isNotBlank() && panel == null) Notice("Panel harus antara nol dan odometer resmi.")
+        if (last.isNotBlank() && panel == null) Notice("Panel harus antara nol dan odometer saat ini.")
         if (panel != null && interval != null) PairLine("Target", km(panel + interval))
     }
     if (time) {
@@ -299,9 +323,10 @@ private fun validDate(text: String, today: LocalDate) =
         if (draft.cycleId != live.cycle || draft.state != ServiceDraftState.DRAFT)
             Notice("Draf ini perlu diperiksa. Siklus berubah atau server menolak data.", warning = true)
         else {
-            Notice("Konfirmasi akan menutup siklus servis setelah semua perjalanan tersinkron.")
+            if (a.deviceOnly) Notice("Draf tersimpan hanya di HP ini. Konfirmasi resmi memerlukan akun terhubung.")
+            else Notice("Konfirmasi akan menutup siklus servis setelah semua perjalanan tersinkron.")
             var approve by remember { mutableStateOf(false) }
-            Action("Konfirmasi servis", enabled = a.ready() && v.waiting.isEmpty()) { approve = true }
+            if (!a.deviceOnly) Action("Konfirmasi servis", enabled = a.ready() && v.waiting.isEmpty()) { approve = true }
             if (approve) ConfirmDialog("Simpan servis?", draft.workType + " · " + km(draft.panelM),
                 "Simpan ke server", { approve = false }) { approve = false; a.commit(draft.serviceId) }
         }
@@ -351,7 +376,8 @@ private fun validDate(text: String, today: LocalDate) =
         else a.message = "Izinkan lokasi presisi saat aplikasi digunakan. Jika izin diblokir, buka pengaturan perangkat."
     }
     Notice("Gunakan saat berhenti di tempat aman. Perekaman memerlukan lokasi presisi dan layanan lokasi yang aktif.", R.drawable.ic_map_pin)
-    if (!a.signed) Notice("Masuk kembali untuk merekam.")
+    if (a.deviceOnly) Notice("Jarak, waktu dan kecepatan diukur dari GPS. Ringkasan disimpan hanya di HP ini.")
+    else if (!a.signed) Notice("Masuk kembali untuk merekam.")
     Action(if (a.starting) "Menyiapkan GPS…" else "Mulai perjalanan", R.drawable.ic_play_fill, enabled = a.ready()) {
         val location = context.getSystemService(android.location.LocationManager::class.java)
         val on = runCatching { location?.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) == true }.getOrDefault(false)
@@ -381,14 +407,45 @@ private fun validDate(text: String, today: LocalDate) =
 
 private fun formatSpeed(speed: Double) = String.format(Locale.forLanguageTag("id-ID"), "%.1f km/jam", speed)
 
+internal fun id.laju.core.location.RecorderSnapshot.currentKmh(): Double? {
+    if (!recording || waitingForFix || gpsWeak) return null
+    return liveSpeedMps?.takeIf { it.isFinite() && it >= 0.0 }?.times(3.6)
+}
+
+internal fun elapsedClock(seconds: Int) = String.format(Locale.ROOT, "%02d:%02d:%02d",
+    seconds / 3600, seconds / 60 % 60, seconds % 60)
+
+@Composable internal fun measuredDistance(meters: Long) =
+    if (meters < 1000) "${digits(meters)} m" else km(meters)
+
 @Composable private fun Recording(live: LiveVehicle) {
     val rec by TripRecorderService.snapshot.collectAsStateWithLifecycle()
+    val speed = rec.currentKmh()
+    val seconds = (rec.elapsedNs / 1_000_000_000L).toInt().coerceAtLeast(0)
+    val meters = id.laju.core.domain.OdometerMath.finalizeDistanceMeters(rec.distanceM)
     Text(live.name, style = Section, color = ink)
-    Text(when { rec.waitingForFix -> "Menunggu lokasi akurat"; rec.gpsWeak -> "Sinyal GPS lemah"; else -> "Merekam perjalanan" },
-        style = Body, color = subdued)
-    Text(km(rec.distanceM.toLong()), style = Speed, color = ink)
-    PairLine("Durasi", durationLabel((rec.elapsedNs / 1_000_000_000L).toInt()))
-    PairLine("Kecepatan", rec.liveSpeedMps?.let { formatSpeed(it * 3.6) } ?: "—")
+    val status = when {
+        rec.waitingForFix -> "Menunggu lokasi akurat"
+        rec.gpsWeak -> "Sinyal GPS lemah"
+        speed == null -> "Kecepatan GPS belum tersedia"
+        else -> "GPS aktif"
+    }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(status, style = Label, color = subdued)
+        Spacer(Modifier.height(12.dp))
+        Text(speed?.let { String.format(Locale.forLanguageTag("id-ID"), "%.1f", it) } ?: "—",
+            style = (if (wideText) Hero else Speed).copy(fontFeatureSettings = "tnum"), color = ink)
+        Text("km/jam", style = Strong, color = subdued)
+    }
+    StudioList {
+        PairLine("Jarak", measuredDistance(meters), live = true)
+        Rule()
+        PairLine("Durasi", elapsedClock(seconds), live = true)
+        Rule()
+        PairLine("Rata-rata", if (seconds > 0 && meters > 0) formatSpeed(rec.distanceM * 3_600_000_000.0 / rec.elapsedNs) else "—", live = true)
+    }
+    if (rec.lastOutcome == "checkpoint_failed") Text("Belum bisa menyimpan progres. Periksa ruang penyimpanan setelah berhenti.",
+        style = Small, color = ink)
     Text("Gunakan ponsel hanya saat kendaraan berhenti.", style = Small, color = subdued)
 }
 

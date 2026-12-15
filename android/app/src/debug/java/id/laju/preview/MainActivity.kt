@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
+internal val LocalToggleDemo = compositionLocalOf<() -> Unit> { {} }
 internal typealias Change = (PreviewState) -> Unit
 
 class MainActivity : ComponentActivity() {
@@ -71,19 +72,34 @@ class MainActivity : ComponentActivity() {
         setContent {
             val controller by model.account.collectAsStateWithLifecycle()
             val account = controller
-            if (!model.configured) {
-                var state by rememberSaveable { mutableStateOf(studioStart()) }
-                BackHandler(state.page != Page.HOME) { state = state.back() }
-                PreviewContent(state) { state = it }
-            } else if (account == null) {
-                StriveTheme(PreviewState(garage = emptyList())) { SignIn(model) }
-            } else key(account) {
-                val state = account.ui
-                BackHandler(state.page != Page.HOME || state.locked) { account.navigate(state.back()) }
-                CompositionLocalProvider(LocalAccount provides account) {
-                    StriveTheme(state) {
-                        if (state.garage.isEmpty()) FirstVehicle(account)
-                        else Shell(state, account::navigate)
+            var demo by rememberSaveable { mutableStateOf(false) }
+            var sample by rememberSaveable { mutableStateOf(studioStart()) }
+            val recording by model.recording.collectAsStateWithLifecycle()
+            val active = account?.ui?.locked == true || recording
+            val showingDemo = demo && !model.configured && !active
+            val state = if (showingDemo) sample else account?.ui ?: PreviewState(garage = emptyList())
+            StriveTheme(state) {
+                StartScreen(active) {
+                    if (showingDemo) {
+                        BackHandler { if (sample.page == Page.HOME) demo = false else sample = sample.back() }
+                        CompositionLocalProvider(LocalToggleDemo provides {
+                            account?.let { it.navigate(it.ui.copy(page = Page.HOME, theme = sample.theme, reduce = sample.reduce)) }
+                            demo = false
+                        }) {
+                            Shell(sample) { sample = it }
+                        }
+                    } else if (account == null) SignIn(model)
+                    else key(account) {
+                        BackHandler(state.page != Page.HOME || state.locked) { account.navigate(state.back()) }
+                        CompositionLocalProvider(LocalAccount provides account, LocalToggleDemo provides {
+                            if (account.deviceOnly && !account.ui.locked && !account.starting) {
+                                sample = studioStart().copy(theme = state.theme, reduce = state.reduce)
+                                demo = true
+                            }
+                        }) {
+                            if (state.garage.isEmpty()) FirstVehicle(account)
+                            else Shell(state, account::navigate)
+                        }
                     }
                 }
             }
@@ -149,15 +165,10 @@ private val fills = listOf(R.drawable.ic_house_fill, R.drawable.ic_car_fill, R.d
         // Tab layer. Inert while a sheet is open.
         Box(Modifier.fillMaxSize().then(if (open) Modifier.clearAndSetSemantics { } else Modifier)) {
             // Keep an opaque surface under the new tab. A short, shallow fade prevents ghost text.
-            val tabFade = motion(Motion.Tab)
-            val drift = with(LocalDensity.current) { 4.dp.roundToPx() }
-            val glide = motion(Motion.Screen)
+            val tabFade = motion(Motion.Screen)
             AnimatedContent(behind, transitionSpec = {
-                // New tab fades in over the old one (which stays opaque underneath)
-                // and drifts 4dp from the side it was chosen on.
-                val dir = (tabs.indexOf(targetState) - tabs.indexOf(initialState)).coerceIn(-1, 1)
-                (fadeIn(fade(tabFade), initialAlpha = if (tabFade == 0) 1f else .93f) + slideInHorizontally(ease(glide)) { dir * drift })
-                    .togetherWith(ExitTransition.KeepUntilTransitionsFinished)
+                fadeIn(fade(tabFade)).togetherWith(ExitTransition.KeepUntilTransitionsFinished)
+                    .using(androidx.compose.animation.SizeTransform(false) { _, _ -> snap() })
             }, label = "tab") { tab ->
                 // Each layer renders its own tab; only the current one takes input.
                 val live = !open && tab == state.page
@@ -204,9 +215,11 @@ private val fills = listOf(R.drawable.ic_house_fill, R.drawable.ic_car_fill, R.d
             Icon(painterResource(R.drawable.strive_logo), null, Modifier.size(width = 32.dp, height = 22.dp), ink)
             Text(s(R.string.brand), style = BrandStyle, color = ink)
         }
-        if (LocalAccount.current == null) Text("Demo", color = subdued, style = Small)
-        RoundAction(if (state.online) R.drawable.ic_cloud_check else R.drawable.ic_cloud_slash,
-            if (LocalAccount.current != null) "Sinkronisasi" else s(if (state.online) R.string.demo_on else R.string.demo_off), glass = false) {
+        val device = LocalAccount.current?.deviceOnly == true
+        if (device) Text("Lokal", color = subdued, style = Small)
+        else if (LocalAccount.current == null) Text("Demo", color = subdued, style = Small)
+        RoundAction(if (device) R.drawable.ic_device_mobile else if (state.online) R.drawable.ic_cloud_check else R.drawable.ic_cloud_slash,
+            if (device) "Penyimpanan lokal" else if (LocalAccount.current != null) "Sinkronisasi" else s(if (state.online) R.string.demo_on else R.string.demo_off), glass = false) {
             set(state.copy(page = Page.SYNC, returnPage = state.page))
         }
         Spacer(Modifier.width(6.dp))
@@ -225,12 +238,7 @@ private val fills = listOf(R.drawable.ic_house_fill, R.drawable.ic_car_fill, R.d
     }
 }
 
-// Magnetic Glass Dock (ScreenBench #79) + Magnetic Dock (#04) + Liquid Tab Pill (#09).
-// A clear glass lens with a specular rim sits on the active tab and magnifies
-// its icon a little. A hovering cursor or a finger sliding along the dock lifts
-// and enlarges the nearest icons on a Gaussian curve (ScreenBench: scale +0.48,
-// lift 8px; Strive: +0.14 and 3dp). Sliding drags the lens with the finger; on
-// release it glides to the nearest tab on the critically damped spring.
+// The active pill follows a drag directly and settles without elastic deformation.
 @Composable private fun Navigation(current: Page, state: PreviewState, change: Change, modifier: Modifier) {
     val shape = RoundedCornerShape(40.dp)
     val index = tabs.indexOf(current).coerceAtLeast(0)
@@ -264,11 +272,9 @@ private val fills = listOf(R.drawable.ic_house_fill, R.drawable.ic_car_fill, R.d
         val target = if (follow != null) with(density) { (follow - cellPx / 2).coerceIn(0f, cellPx * tabs.lastIndex).toDp() }
             else width * index
         val x by animateDpAsState(target, if (follow != null) snap() else lens(), label = "lens")
-        val (sx, sy) = liquidStretch(index)
         val rim = Brush.verticalGradient(listOf(Color.White.copy(alpha = if (night) .38f else .95f),
             Color.White.copy(alpha = if (night) .06f else .35f)))
         Box(Modifier.offset { IntOffset(x.roundToPx(), 0) }.width(width).height(58.dp)
-            .graphicsLayer { scaleX = if (follow != null) 1.04f else sx; scaleY = if (follow != null) .96f else sy }
             .testTag("lens")
             .shadow(3.dp, RoundedCornerShape(32.dp), ambientColor = Color(palette.shadow), spotColor = Color(palette.shadow))
             .background(Color(palette.lens), RoundedCornerShape(32.dp))
@@ -277,9 +283,9 @@ private val fills = listOf(R.drawable.ic_house_fill, R.drawable.ic_car_fill, R.d
             tabs.forEachIndexed { i, page ->
                 val selected = i == index
                 val near = pointer?.let { p -> val d = (p - cellPx * (i + .5f)) / cellPx; exp(-d * d * 1.35f) } ?: 0f
-                val grow by animateFloatAsState(if (!calm) 1f else maxOf(1f + .14f * near, if (selected) 1.08f else 1f),
+                val grow by animateFloatAsState(if (!calm) 1f else maxOf(1f + .05f * near, if (selected) 1.035f else 1f),
                     ease(motion(Motion.Press + 40)), label = "magnify")
-                val lift by animateFloatAsState(if (!calm) 0f else -3f * near, ease(motion(Motion.Press + 40)), label = "lift")
+                val lift by animateFloatAsState(if (!calm) 0f else -1f * near, ease(motion(Motion.Press + 40)), label = "lift")
                 val color by animateColorAsState(if (selected) ink else subdued, fade(motion(Motion.Tab)), label = "tabColor")
                 Column(Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(32.dp))
                     .selectable(selected, role = Role.Tab) { go(i) },
@@ -305,7 +311,7 @@ private class Held(var value: PreviewState)
     val held = remember { Held(state) }
     if (open) held.value = state
     val shown = if (open) state else held.value
-    val rise = with(LocalDensity.current) { 14.dp.roundToPx() }
+    val rise = with(LocalDensity.current) { 8.dp.roundToPx() }
     AnimatedVisibility(open, Modifier.matchParentSize(), // The scrim follows the sheet's own curve, one frame later, so the screen
         // never darkens before the light sheet arrives.
         enter = fadeIn(fade(motion(Motion.Sheet), if (motion(Motion.Sheet) > 0) 32 else 0)),

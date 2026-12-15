@@ -97,6 +97,8 @@ internal fun distanceNumber(m: Long) = NumberFormat.getNumberInstance(Locale.for
     is ServiceCountdown.Overdue -> s(if (d.unit == DistanceUnit.M) R.string.over_m else R.string.over_km, digits(d.amount))
 }
 @Composable internal fun durationLabel(seconds: Int): String {
+    if (seconds < 60) return s(R.string.seconds_value, seconds.toString())
+    if (seconds >= 3600) return elapsedClock(seconds)
     val minutes = androidx.compose.ui.res.pluralStringResource(R.plurals.minutes_value, seconds / 60, seconds / 60)
     return if (seconds % 60 == 0) minutes else minutes + " " + s(R.string.seconds_value, (seconds % 60).toString())
 }
@@ -254,7 +256,7 @@ internal val LocalSheetClose = staticCompositionLocalOf<(() -> Unit)?> { null }
 }
 
 // .line: label left in muted ink, value right in ink.
-@Composable internal fun PairLine(key: String, value: String, tone: Color = ink) {
+@Composable internal fun PairLine(key: String, value: String, tone: Color = ink, live: Boolean = false) {
     val modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics(mergeDescendants = true) {}
     if (wideText || value.length > 26) {
         Column(modifier.padding(vertical = 6.dp)) {
@@ -264,7 +266,9 @@ internal val LocalSheetClose = staticCompositionLocalOf<(() -> Unit)?> { null }
     } else Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(key, Modifier.weight(1f), color = subdued, style = Body)
-        RollText(value, Strong, tone, Modifier.widthIn(max = 190.dp), TextAlign.End)
+        if (live) Text(value, color = tone, style = Strong.copy(fontFeatureSettings = "tnum"),
+            modifier = Modifier.widthIn(max = 190.dp), textAlign = TextAlign.End)
+        else RollText(value, Strong, tone, Modifier.widthIn(max = 190.dp), TextAlign.End)
     }
 }
 
@@ -342,8 +346,7 @@ internal val LocalSheetClose = staticCompositionLocalOf<(() -> Unit)?> { null }
     BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup().background(Color(palette.segment), shape).padding(4.dp)) {
         val width = maxWidth / labels.size
         val offset by animateDpAsState(width * current.coerceAtLeast(0), lens(), label = "segment")
-        val (sx, sy) = liquidStretch(current)
-        if (current >= 0) Box(Modifier.offset { IntOffset(offset.roundToPx(), 0) }.width(width).height(48.dp).graphicsLayer { scaleX = sx; scaleY = sy }
+        if (current >= 0) Box(Modifier.offset { IntOffset(offset.roundToPx(), 0) }.width(width).height(48.dp)
             .shadow(2.dp, RoundedCornerShape(24.dp), ambientColor = Color(palette.shadow), spotColor = Color(palette.shadow))
             .background(paper, RoundedCornerShape(24.dp)))
         Row(Modifier.fillMaxWidth()) {

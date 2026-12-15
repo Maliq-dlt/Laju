@@ -63,7 +63,7 @@ internal fun PreviewState.series(end: LocalDate, days: Int): List<Totals> {
 private fun List<Totals>.total() = Totals(sumOf { it.meters }, sumOf { it.seconds }, sumOf { it.count })
 
 @Composable internal fun speedText(meters: Long, seconds: Int): String {
-    if (seconds == 0) return s(R.string.unavailable)
+    if (seconds <= 0 || meters <= 0) return s(R.string.unavailable)
     val value = if (meters <= Int.MAX_VALUE) OdometerMath.computeAverageKmh(meters.toInt(), seconds)
         else meters * 3.6 / seconds
     return NumberFormat.getNumberInstance(Locale.forLanguageTag("id-ID")).apply {
@@ -72,8 +72,8 @@ private fun List<Totals>.total() = Totals(sumOf { it.meters }, sumOf { it.second
 }
 
 @Composable private fun Totals.label(metric: Int) = when (metric) {
-    0 -> km(meters)
-    1 -> androidx.compose.ui.res.pluralStringResource(R.plurals.minutes_value, seconds / 60, seconds / 60)
+    0 -> measuredDistance(meters)
+    1 -> durationLabel(seconds)
     2 -> androidx.compose.ui.res.pluralStringResource(R.plurals.times, count, count)
     else -> speedText(meters, seconds)
 }
@@ -102,14 +102,24 @@ private fun List<Totals>.total() = Totals(sumOf { it.meters }, sumOf { it.second
         set(state.copy(statsDays = durations[it]))
     }
 
+    if (all.none { it.count > 0 }) {
+        Panel {
+            Text("Belum ada perjalanan", style = Section, color = ink)
+            Text("Pilih rentang waktu lain atau selesaikan perjalanan untuk melihat jarak, durasi, dan kecepatan rata-rata.",
+                style = Body, color = subdued)
+        }
+        Action(s(R.string.history), R.drawable.ic_clock_counter_clockwise, false) { set(state.copy(page = Page.HISTORY)) }
+        return
+    }
+
     // ---- Analog Spring Gauge ----
     val now = current.total().value(metric)
     val before = old.total().value(metric)
     val scale = niceCeiling(maxOf(now, before, 1.0) * 1.2)
     val scaleText = run {
         when (metric) {
-            0 -> km((scale).toLong())
-            1 -> androidx.compose.ui.res.pluralStringResource(R.plurals.minutes_value, (scale / 60).toInt(), (scale / 60).toInt())
+            0 -> measuredDistance(scale.toLong())
+            1 -> durationLabel(scale.toInt())
             2 -> androidx.compose.ui.res.pluralStringResource(R.plurals.times, scale.toInt(), scale.toInt())
             else -> NumberFormat.getIntegerInstance(Locale.forLanguageTag("id-ID")).format(scale) + " " + s(R.string.speed_unit)
         }
@@ -182,7 +192,7 @@ private fun List<Totals>.total() = Totals(sumOf { it.meters }, sumOf { it.second
             set(state.copy(compare = !state.compare))
         }
     }
-    Action(s(R.string.history), R.drawable.ic_clock_counter_clockwise, false) { set(state.back()) }
+    Action(s(R.string.history), R.drawable.ic_clock_counter_clockwise, false) { set(state.copy(page = Page.HISTORY)) }
 }
 
 private fun niceCeiling(x: Double): Double {

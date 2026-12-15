@@ -92,7 +92,8 @@ private fun Modifier.studioFloor(light: Color, shadow: Color) = drawBehind {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Glyph(if (locked) R.drawable.ic_lock_key else R.drawable.ic_gauge, ink, 18)
                 OdometerText(km(state.v.estimate), Label, ink)
-                Text(" · " + s(R.string.estimate), style = Label, color = ink)
+                val fromZero = LocalAccount.current?.deviceOnly == true && state.v.official == 0L
+                Text(" · " + if (fromZero) "Jarak tercatat" else s(R.string.estimate), style = Label, color = ink)
             }
         }
         // Swipe left or right on the photo to change vehicle (same as the arrows).

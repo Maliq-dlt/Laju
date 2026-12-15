@@ -32,18 +32,14 @@ import androidx.compose.ui.window.DialogWindowProvider
 // Values change instantly (0 ms); there is no counting animation.
 @Composable private fun TripFigures(hasSignal: Boolean) {
     val example = SyntheticPreviewFixtures.sampleTrips.first()
-    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (hasSignal) digits(example.averageKmh.toLong()) else s(R.string.unavailable),
-                Modifier.alignByBaseline(), style = Speed, color = ink)
-            Text(s(R.string.speed_unit), Modifier.alignByBaseline(), style = Section, color = ink)
-        }
-        Text(s(if (hasSignal) R.string.sim_only else R.string.no_speed), color = subdued, style = Small, textAlign = TextAlign.Center)
-    }
+    Text("Simulasi tanpa GPS", style = Title, color = ink)
+    Text("Untuk mengukur kecepatan langsung, kembali ke GPS perangkat melalui Pengaturan.", style = Small, color = subdued)
     StudioList {
         PairLine(s(R.string.distance), km(example.distanceM.toLong()))
         Rule()
         PairLine(s(R.string.elapsed), s(R.string.duration))
+        Rule()
+        PairLine("Rata-rata contoh", if (hasSignal) speedText(example.distanceM.toLong(),180) else "—")
     }
 }
 
@@ -53,6 +49,7 @@ import androidx.compose.ui.window.DialogWindowProvider
     val denied = signal == Signal.DENIED
     if (state.page == Page.PREPARE) {
         Heading(s(R.string.prepare))
+        Action("Kembali ke GPS perangkat", R.drawable.ic_map_pin, primary = false, click = LocalToggleDemo.current)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(vehicleName(state.index), style = Strong, color = ink)
@@ -128,7 +125,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 @Composable internal fun EventRow(state: PreviewState, index: Int, item: Item, set: Change) {
     val trip = item.type == Category.TRIP
     val label = if (trip) s(R.string.trip) else item.job
-    val desc = if (item.failed) "Perlu ditinjau" else if (!item.synced) s(R.string.queued) else if (trip) item.day.pretty() else item.date
+    val desc = if (item.failed) "Perlu ditinjau" else if (LocalAccount.current?.deviceOnly == true) item.day.pretty() else if (!item.synced) s(R.string.queued) else if (trip) item.day.pretty() else item.date
     RowItem(if (trip) R.drawable.ic_path else R.drawable.ic_wrench, label, desc, km(item.meters)) {
         set(state.detail(index))
     }
@@ -204,7 +201,7 @@ import androidx.compose.ui.window.DialogWindowProvider
         s(if (state.oldestFirst) R.string.sort_new else R.string.sort_old)) { set(state.copy(oldestFirst = !state.oldestFirst)) }
     if (state.category == Category.TRIP && !state.locked) {
         StudioList {
-            RowItem(R.drawable.ic_path, s(R.string.statistics)) { set(state.copy(page = Page.STATS)) }
+            RowItem(R.drawable.ic_path, s(R.string.statistics)) { set(state.statistics()) }
             if (vehicle.live == null) Rule()
             if (vehicle.live == null) RowItem(R.drawable.ic_pencil_simple, s(R.string.custom_trip)) {
                 set(state.copy(page = Page.MANUAL, index = state.historyIndex))

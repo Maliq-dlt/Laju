@@ -186,6 +186,8 @@ internal data class PreviewState(
         index = i, historyIndex = i, page = Page.HOME,
     )
     fun history() = copy(page = Page.HISTORY, historyIndex = index)
+    fun statistics() = copy(page = Page.STATS, returnPage = page,
+        historyIndex = if (page == Page.HISTORY) historyIndex else index)
     fun filterHistory(i: Int) = if (locked || i !in garage.indices) this else copy(historyIndex = i)
     fun detail(i: Int) = copy(page = Page.DETAIL, detailId = (if (page == Page.HISTORY) historyVehicle else v).events.getOrNull(i)?.eventId.orEmpty(), selected = i, returnPage = page, confirmed = false)
     fun reminder() = copy(page = Page.REMINDER, reminderFrom = page)
@@ -247,7 +249,8 @@ internal data class PreviewState(
         Page.CONFIRM -> copy(page = Page.SERVICE)
         Page.SERVICE, Page.DETAIL, Page.SYNC, Page.PRIVACY -> copy(page = returnPage, confirmed = false, edit = null)
         Page.INTRO, Page.DATE -> copy(page = Page.SETTINGS)
-        Page.STATS, Page.MANUAL -> copy(page = Page.HISTORY)
+        Page.STATS -> copy(page = returnPage)
+        Page.MANUAL -> copy(page = Page.HISTORY)
         Page.ORDER, Page.BOOK -> copy(page = Page.SHOP)
         Page.SHOP -> copy(page = shopFrom)
         Page.SCHEDULE -> copy(page = scheduleFrom)

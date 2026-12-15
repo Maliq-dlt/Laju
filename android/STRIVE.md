@@ -1,9 +1,15 @@
 # Strive · Android dan Supabase
 
 ## Membuka aplikasi
-APK Strive-debug.apk adalah build debug tanpa konfigurasi. Tanda **Demo** di sebelah logo menunjukkan data contoh selama sesi. Semua simulasi (termasuk antrean bengkel) terpisah dari akun, tidak dikirim dan tidak dimigrasikan. Untuk menguji tampilan, coba Garasi, Riwayat, Bengkel, Statistik dan Pengaturan → Kurangi gerakan. Aplikasi memakai ID tim id.laju.prototype. Jika HP sudah memiliki build bertanda tangan lain, gunakan emulator baru agar data lama tidak hilang.
+Gunakan **Strive-GPS-debug.apk** untuk merekam tanpa akun. Ketuk tombol daya sekali. Cincin terisi sampai 100% lalu beranda berlabel **Lokal** terbuka. Progres ini hanya transisi, tidak mengaktifkan sensor. Aplikasi menggunakan ID tim id.laju.prototype. Jika tanda tangan versi lama berbeda, jangan hapus instalasi berisi data. Pakai perangkat uji lain.
 
-Ekstrak ZIP ke folder pendek dan buka folder **Strive** di Android Studio. Gunakan Gradle Wrapper 9.8.0, JDK lengkap dengan jlink, SDK Android 37 dan Build Tools 36.0.0. Pilih modul **app** dan varian **debug**. Hubungkan HP Android 8 atau lebih baru dengan Debugging USB atau pilih emulator, lalu tekan Run. Untuk merekam, pilih perangkat dengan Google Play Services. Matikan Debugging USB setelah selesai.
+1. Pilih Toyota Innova Zenix atau Yamaha NMAX 155 dengan menggeser foto. Keduanya mulai dari nol kilometer tercatat, tanpa riwayat fiktif. Untuk memakai angka panel awal sendiri, tambahkan kendaraan lewat Garasi.
+2. Saat berhenti di tempat terbuka, aktifkan Lokasi, pilih **Mulai perjalanan**, lalu konfirmasi dan izinkan **Lokasi presisi** saat aplikasi digunakan. Tunggu posisi yang akurat. Pengukuran memakai Fused Location Provider atau GPS Android jika layanan Google tidak tersedia atau gagal didaftarkan di mode lokal. Hanya satu penyedia yang merekam.
+3. Kecepatan langsung dalam km/jam berasal dari pengukuran kecepatan GPS. Tanda **—** berarti pengukuran belum tersedia atau kualitasnya belum cukup. Durasi dimulai saat posisi pertama lolos pemeriksaan. Jarak hanya bertambah dari segmen valid. Waktu sinyal terputus tidak diubah menjadi jarak.
+4. Biarkan layar terkunci selama berkendara. Setelah berhenti di tempat aman pilih **Akhiri perjalanan**. Periksa **Riwayat** dan **Statistik** untuk kendaraan yang sesuai. Rekaman tanpa segmen valid tidak menambah kilometer. Tinjau rekaman parsial sebelum menyimpannya.
+5. Ringkasan dan draf tersimpan di Room privat pada HP, tanpa koordinat mentah. Data lokal tidak otomatis pindah ke akun Supabase. Hapus data aplikasi atau uninstall akan menghilangkan data lokal. Penyelesaian servis resmi memerlukan akun. Demo tersedia melalui **Pengaturan → Lihat demo dengan data contoh**. Mode demo terpisah dan tidak membaca GPS. Kembali lewat Pengaturan → Kembali ke GPS perangkat.
+
+Ekstrak ZIP ke folder pendek dan buka folder **Strive** di Android Studio. Gunakan Gradle Wrapper 9.8.0, JDK lengkap dengan jlink, SDK Android 37 dan Build Tools 36.0.0. Pilih modul **app** dan varian **debug**. Hubungkan HP Android 8 atau lebih baru dengan Debugging USB atau pilih emulator, lalu tekan Run. Gunakan GPS fisik untuk uji lapangan. Mode akun memerlukan Google Play Services. Matikan Debugging USB setelah selesai.
 
 ## Mengaktifkan akun nanti
 
@@ -16,7 +22,7 @@ laju.supabasePublishableKey=sb_publishable_GANTI_DENGAN_KUNCI_PUBLIK
 ```
 
 3. URL hanya berisi alamat proyek. Aplikasi menambahkan /auth/v1 dan /functions/v1/api-v1. Gunakan publishable key baru. Jangan masukkan service_role, kunci sb_secret, kata sandi database, token akun atau URL koneksi PostgreSQL.
-4. Sync Gradle, lalu Run ulang **app/debug**. APK yang sudah dipasang tidak membaca properti komputer secara otomatis. Saat konfigurasi aktif, aplikasi meminta login. Data demo tidak tersedia dalam mode akun. Jika perlu kembali ke demo, hapus hanya dua baris tersebut dan bangun ulang. Gunakan emulator berbeda bila berganti proyek.
+4. Sync Gradle, lalu Run ulang **app/debug**. APK yang sudah dipasang tidak membaca properti komputer secara otomatis. Saat konfigurasi aktif, aplikasi meminta login. Data demo tidak tersedia dalam mode akun. Jika perlu kembali ke GPS lokal, hapus hanya dua baris tersebut dan bangun ulang. Gunakan emulator berbeda bila berganti proyek.
 5. Untuk build dari PowerShell di direktori proyek, jalankan perintah berikut. Build awal perlu koneksi internet untuk dependensi.
 
 ```powershell
@@ -64,4 +70,4 @@ adb -s SERIAL shell am instrument -w -e action seedTestGarage -e testOrigin ORIG
 
 ## Batas pengujian
 
-Tanggal 15 Desember 2026, klien Strive dan backend tim diuji dengan emulator API 36, PostgreSQL 17, GoTrue dan PostgREST sementara dalam Docker lokal. Salinan uji terpisah dengan ID id.laju.looptest menggunakan HTTPS loopback, sertifikat uji terbatas pada 127.0.0.1 dan adb reverse. Layanan uji memakai handler api-v1 asli. APK demo dan kode sumber untuk hosted tidak menyertakan konfigurasi loopback. Tidak ada server pengujian yang dibiarkan terbuka. Pengujian hosted dan rilis bertanda tangan masih diperlukan.
+Tanggal 15 Desember 2026, klien Strive dan backend tim diuji dengan emulator API 36, PostgreSQL 17, GoTrue dan PostgREST sementara dalam Docker lokal. Salinan uji terpisah dengan ID id.laju.looptest menggunakan HTTPS loopback, sertifikat uji terbatas pada 127.0.0.1 dan adb reverse. Layanan uji memakai handler api-v1 asli. APK uji dan kode sumber untuk hosted tidak menyertakan konfigurasi loopback. Tidak ada server pengujian yang dibiarkan terbuka. Pengujian hosted dan rilis bertanda tangan masih diperlukan.

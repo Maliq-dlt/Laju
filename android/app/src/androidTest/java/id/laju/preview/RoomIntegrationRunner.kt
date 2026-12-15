@@ -7,6 +7,7 @@ import id.laju.core.data.*
 import id.laju.core.database.*
 import id.laju.core.domain.tracking.*
 import id.laju.core.model.ServiceDraftInput
+import id.laju.core.location.AndroidGeodesic
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import java.time.Instant
@@ -37,7 +38,7 @@ class RoomIntegrationRunner : Instrumentation() {
         }
         for (id in listOf(a,b)) targetContext.deleteDatabase(LajuDatabase.fileNameFor(id))
         result.putString("stream", ok.exceptionOrNull()?.let { "FAIL " + it.stackTraceToString().take(1300) }
-            ?: "PASS Room U04 U08 U16 U43 U52; 998 + 2 km, single trip, single reminder, draft after reopen")
+            ?: "PASS Room U04 U08 U16 U43 U52; 998 + 2 km, single trip, single reminder, draft after reopen; gps-1 replay car 83 m, 6 s, peak 70 km/h")
         finish(if (ok.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,result)
     }
 
@@ -85,6 +86,37 @@ class RoomIntegrationRunner : Instrumentation() {
             check(fleet.single { it.live?.id == other.vehicleId }.estimate == 998000L)
             val rows = db.backup().exportData()
             check(rows.reminders.size == 1 && rows.outbox.size == 1)
+            // A separate synthetic drive through the production geodesic and reducer.
+            val carStore = LocalTripStore(db)
+            carStore.confirmDeviceSource(other.vehicleId,source)
+            val drive = (carStore.start(other.vehicleId,5,0) as LocalTripStore.StartResult.Started).session
+            val reducer = Gps1Reducer(AndroidGeodesic)
+            var state = TrackerState(generation = 5)
+            val start = Instant.parse("2026-12-15T03:00:00Z")
+            val speeds = listOf(40,50,60,70,65,60,55)
+            var revision = 0L
+            for ((i,kmh) in speeds.withIndex()) {
+                val time = (i+1) * 1_000_000_000L
+                val fix = GpsSample(5,0.0,i * .00015,time,time,4.0,kmh / 3.6,.5,false)
+                val update = reducer.reduce(state,EngineEvent.Fix(fix))
+                state = update.state
+                check(kotlin.math.abs(requireNotNull(state.liveSpeedMps) * 3.6 - kmh) < .001)
+                update.effects.filterIsInstance<EngineEffect.Checkpoint>().forEach {
+                    carStore.checkpoint(drive,++revision,start,it.checkpoint)
+                }
+            }
+            val end = reducer.reduce(state,EngineEvent.Stop(7_000_000_000L))
+            val summary = (end.effects.single() as EngineEffect.Finish).result
+            check(carStore.finish(drive,summary,start) == LocalTripStore.FinishResult.Committed)
+            db.close()
+            db = LajuDatabase.open(targetContext,a)
+            val saved = AccountRepository(env,a).fleet().first()
+            val car = saved.single { it.live?.id == other.vehicleId }
+            val item = car.events.single()
+            check(car.estimate == 998083L && item.meters == 83L && item.seconds == 6 && item.peak == 70.0)
+            check(saved.single { it.live?.id == id }.estimate == 1000000L)
+            val payload = db.backup().exportData().trips.single { it.tripId == drive.tripId }.canonicalBody
+            check(!payload.contains("latitude") && !payload.contains("longitude"))
             val isolated = LajuDatabase.open(targetContext,b)
             try { check(isolated.backup().exportData().vehicles.isEmpty()) } finally { isolated.close() }
         } finally { db.close() }

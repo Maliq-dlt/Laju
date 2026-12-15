@@ -51,7 +51,7 @@ internal val LocalFleet = compositionLocalOf<List<Vehicle>> { emptyList() }
 
 @Composable private fun Stats(state: PreviewState, set: Change) {
     val v = state.v
-    val recent = v.events.withIndex().filter { it.value.type == Category.TRIP }.maxByOrNull { it.value.day }
+    val recent = v.events.withIndex().filter { it.value.type == Category.TRIP && !it.value.failed }.maxByOrNull { it.value.day }
     val seeded = v.legacyHistory && (recent == null || recent.value.day < demoStart.minusDays(1))
     @Composable fun Service(mod: Modifier) = Stat(mod, R.drawable.ic_wrench, s(R.string.next_service),
         if (!v.scheduled) s(R.string.schedule) else remaining(v),
@@ -64,8 +64,8 @@ internal val LocalFleet = compositionLocalOf<List<Vehicle>> { emptyList() }
         }) { set(if (!v.scheduled && !state.locked) state.schedule() else state.reminder()) }
     @Composable fun Trip(mod: Modifier) {
         val item = recent?.value
-        Stat(mod, R.drawable.ic_path, s(R.string.latest_drive),
-            when { seeded -> s(R.string.prior_dist); item != null -> km(item.meters); else -> s(R.string.empty_distance) },
+        Stat(mod, R.drawable.ic_path, if (LocalAccount.current?.deviceOnly == true) "Terakhir" else s(R.string.latest_drive),
+            when { seeded -> s(R.string.prior_dist); item != null -> measuredDistance(item.meters); else -> s(R.string.empty_distance) },
             when { seeded -> s(R.string.mins24); item != null -> durationLabel(item.seconds); else -> s(R.string.history) }) {
             set(when { seeded -> state.detail(-1); recent != null -> state.detail(recent.index); else -> state.history() })
         }
@@ -93,7 +93,7 @@ internal val LocalFleet = compositionLocalOf<List<Vehicle>> { emptyList() }
     val v = state.v
     VehicleHeader(state, set)
     Stats(state, set)
-    Reveal(v.waiting.isNotEmpty()) { Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+    Reveal(LocalAccount.current?.deviceOnly != true && v.waiting.isNotEmpty()) { Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
         .clickable(role = Role.Button) { set(state.copy(page = Page.SYNC, returnPage = Page.HOME)) }
         .padding(vertical = 8.dp, horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -121,7 +121,7 @@ internal val LocalFleet = compositionLocalOf<List<Vehicle>> { emptyList() }
     if (!state.locked) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Shortcut(R.drawable.ic_wrench, s(R.string.workshop), Modifier.weight(1f)) { set(state.shop()) }
-            Shortcut(R.drawable.ic_timer, s(R.string.statistics), Modifier.weight(1f)) { set(state.history().copy(page = Page.STATS)) }
+            Shortcut(R.drawable.ic_timer, s(R.string.statistics), Modifier.weight(1f)) { set(state.statistics()) }
         }
         v.order?.let { order ->
             StudioList { RowItem(R.drawable.ic_wrench, order.job, s(R.string.order_line, order.id, s(order.stage.label))) {
@@ -195,7 +195,7 @@ internal val LocalFleet = compositionLocalOf<List<Vehicle>> { emptyList() }
         }
     }
     if (v.due) RollText(s(if (v.read) R.string.read_explain else R.string.unread_explain), Small, subdued)
-    Reveal(v.waiting.isNotEmpty()) { Notice(if (v.due) s(R.string.local_basis) else s(R.string.pending, km(v.estimate - v.official)),
+    Reveal(LocalAccount.current?.deviceOnly != true && v.waiting.isNotEmpty()) { Notice(if (v.due) s(R.string.local_basis) else s(R.string.pending, km(v.estimate - v.official)),
         R.drawable.ic_cloud_slash, true) }
     Reveal(v.draft != null) { Notice(s(R.string.draft_saved), R.drawable.ic_pencil_simple) }
     if (state.locked) Action(s(if (state.review) R.string.review else R.string.resume)) { set(state.copy(page = state.current)) }

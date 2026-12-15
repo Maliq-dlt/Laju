@@ -41,10 +41,7 @@ import androidx.compose.ui.unit.dp
     var reset by rememberSaveable { mutableStateOf(false) }
     Heading(s(R.string.settings))
     Text(vehicleName(state.index), style = Body, color = subdued)
-    Panel {
-        RowItem(R.drawable.ic_cloud_slash, "Supabase belum dikonfigurasi", "Demo lokal · Data contoh tidak dikirim")
-        Text("Untuk mengaktifkan akun, isi URL proyek dan publishable key di gradle.properties, lalu bangun ulang aplikasi.", color = subdued, style = Small)
-    }
+    Action("Kembali ke GPS perangkat", R.drawable.ic_map_pin, click = LocalToggleDemo.current)
     StudioList {
         RowItem(R.drawable.ic_device_mobile, s(R.string.demo), s(R.string.demo_desc)) {
             set(state.copy(page = Page.INTRO))
@@ -100,7 +97,9 @@ import androidx.compose.ui.unit.dp
         Action(s(R.string.privacy), primary = false) { set(state.copy(page = Page.PRIVACY, returnPage = Page.INTRO)) }
     } else {
         Heading(s(R.string.privacy))
-        Text(if (LocalAccount.current == null) s(R.string.privacy_text) else "Rekaman berjalan setelah Anda menekan Mulai. Ringkasan perjalanan disimpan per akun. Koordinat mentah tidak dikirim ke server.",
+        Text(if (LocalAccount.current == null) s(R.string.privacy_text)
+            else if (LocalAccount.current?.deviceOnly == true) "GPS hanya aktif saat merekam. Ringkasan disimpan di ponsel tanpa koordinat mentah dan tidak diunggah. Menghapus data aplikasi akan menghapus semua rekaman lokal."
+            else "Rekaman berjalan setelah Anda menekan Mulai. Ringkasan perjalanan disimpan per akun. Koordinat mentah tidak dikirim ke server.",
             style = Body, color = ink)
         Text(s(R.string.licenses), style = Section, color = ink)
         val ctx = androidx.compose.ui.platform.LocalContext.current

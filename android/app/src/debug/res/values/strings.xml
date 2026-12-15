@@ -51,8 +51,6 @@
     <string name="duration">00:03:00</string>
     <string name="speed_val">%1$d km/jam</string>
     <string name="unavailable">—</string>
-    <string name="sim_only">Data simulasi tanpa GPS</string>
-    <string name="no_speed">Kecepatan tidak tersedia</string>
     <string name="prepare">Sebelum berangkat</string>
     <string name="scenario">Skenario</string>
     <string name="sim_trip">2 km · 3 menit</string>
@@ -257,4 +255,7 @@
     <string name="hold_hint">Tekan dan tahan untuk mengonfirmasi</string>
     <string name="online">Daring</string>
     <string name="offline">Luring</string>
+    <string name="enter_strive">Buka Strive</string>
+    <string name="tap_to_enter">Ketuk untuk masuk</string>
+    <string name="opening_strive">Membuka Strive…</string>
 </resources>

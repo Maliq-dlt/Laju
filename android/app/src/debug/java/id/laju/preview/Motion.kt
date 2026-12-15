@@ -59,11 +59,11 @@ internal object Motion {
     const val Stretch = 140  // Liquid Tab Pill: lens stretches for 140ms, then settles
     const val Vehicle = 180  // vehicle photo crossfade
     const val Reveal = 220   // Text Reveal: name rises 8dp and fades in
-    const val Digit = 420    // Odometer Counter: each digit rolls
-    const val DigitStep = 40 // Odometer Counter: stagger between digits
+    const val Digit = 230    // Odometer Counter: each digit rolls
+    const val DigitStep = 12 // Odometer Counter: stagger between digits
     const val Press = 100    // tonal press + .975 scale, hover tone in
     const val Release = 220  // tone fades back out after hover or press
-    const val Sheet = 280    // sheet rise (@keyframes rise)
+    const val Sheet = 235    // sheet rise (@keyframes rise)
     const val SheetOut = 180 // sheet exit (dialog range 150–200)
     const val ScrimOut = 120 // backdrop leaves a little ahead of the sheet
     const val Scrim = 200    // backdrop fade
@@ -91,23 +91,7 @@ internal fun <T> ease(ms: Int, delay: Int = 0): FiniteAnimationSpec<T> =
 internal val FadeEase = CubicBezierEasing(.25f, .1f, .25f, 1f)
 internal fun <T> fade(ms: Int, delay: Int = 0): FiniteAnimationSpec<T> =
     if (ms <= 0) snap() else tween(ms, delay, FadeEase)
-@Composable internal fun <T> lens(): AnimationSpec<T> = if (motion(Motion.Lens) == 0) snap() else lensSpring()
-
-// Liquid Tab Pill: while the lens travels it stretches along the motion
-// (1 + 0.12 per step, ScreenBench uses 0.26) and flattens slightly, then settles.
-@Composable internal fun liquidStretch(index: Int): Pair<Float, Float> {
-    val duration = motion(Motion.Stretch)
-    val stretch = remember { Animatable(0f) }
-    var last by remember { mutableIntStateOf(index) }
-    LaunchedEffect(index, duration) {
-        val distance = kotlin.math.abs(index - last).coerceAtMost(3)
-        last = index
-        if (duration == 0 || distance == 0) { stretch.snapTo(0f); return@LaunchedEffect }
-        stretch.animateTo(distance.toFloat(), tween(duration, easing = Ease))
-        stretch.animateTo(0f, tween(Motion.Lens - Motion.Stretch + 120, easing = Ease))
-    }
-    return (1f + .035f * stretch.value) to (1f - .01f * stretch.value)
-}
+@Composable internal fun <T> lens(): AnimationSpec<T> = ease(motion(Motion.Lens))
 
 internal val LocalReduce = staticCompositionLocalOf { false }
 @Composable internal fun motion(ms: Int) =
@@ -128,7 +112,7 @@ internal val LocalReduce = staticCompositionLocalOf { false }
 
 // Page transition for every screen inside the sheet. Fade-through with a small
 // shared-axis drift: going deeper the new page drifts in from the right (about
-// 20dp), going back it comes from the left. The sheet height follows with the
+// 6dp), going back it comes from the left. The sheet height follows with the
 // same curve. The outgoing page keeps its own frozen data; live data such as GPS
 // updates on the same page never animate (0 ms).
 @Composable internal fun PageFade(current: PreviewState, change: Change, modifier: Modifier,
@@ -139,10 +123,9 @@ internal val LocalReduce = staticCompositionLocalOf { false }
         else {
             val back = targetState.page != initialState.page && targetState.page == initialState.returnPage
             val dir = if (back) -1 else 1
-            // Overlapping crossfade: the old page leaves late, so the empty sheet
-            // never shows through between the two pages (no brightness flash).
-            (fadeIn(fade(screen)) + slideInHorizontally(ease(screen)) { dir * it / 20 })
-                .togetherWith(fadeOut(fade(screen * 3 / 5, screen * 2 / 5)) + slideOutHorizontally(ease(screen)) { -dir * it / 40 })
+            // Fade old text early so the two pages do not remain superimposed.
+            (fadeIn(fade(screen)) + slideInHorizontally(ease(screen)) { dir * it / 60 })
+                .togetherWith(fadeOut(fade(screen * 2 / 3)) + slideOutHorizontally(ease(screen)) { -dir * it / 90 })
                 .using(SizeTransform(clip = false) { _, _ -> ease(screen) })
         }
     }, label = "page") { shown ->
