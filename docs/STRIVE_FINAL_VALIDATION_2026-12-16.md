@@ -58,7 +58,7 @@ Ruang lingkup: klien Android debug, pratinjau Safari/iOS lokal, dan dokumentasi 
 | Auth demo |`node --test demo-auth.test.cjs` | PASS, 3 tes, 0 gagal |
 | Android unit test | `:app:testDebugUnitTest` | PASS, 76 tes, 0 gagal, 0 error, 0 skipped |
 | Android debug APK | `:app:assembleDebug` | PASS |
-| Android lint | `:app:lintDebug` | PASS, 0 error, 3 warning dependency version |
+| Android lint | `:app:lintDebug` | PASS, 0 error, 3 warning non-blocking (2 dependency update notices, 1 UseKtx suggestion) |
 | Offline HTML |`node build-offline.mjs` | PASS, berkas mandiri dibuat |
 | Whitespace | `git diff --check` | PASS |
 | Backend diff audit | `git diff --name-only` dan status folder migrasi/API | Tidak ada perubahan pada `supabase/functions`, migrasi canonical, `core/data`, `core/database`, atau `core/location` |
