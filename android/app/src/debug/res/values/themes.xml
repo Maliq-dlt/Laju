@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.LajuPreview" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/strive_base</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/strive_brand</item>
+    </style>
+    <string name="app_name">Strive</string>
+</resources>

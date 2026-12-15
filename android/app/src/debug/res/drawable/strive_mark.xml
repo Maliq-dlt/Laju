@@ -1,0 +1,6 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="@color/strive_brand" android:pathData="M0,0H108V108H0Z"/>
+    <group android:translateX="33" android:translateY="40">
+        <path android:fillColor="@color/strive_on_brand" android:pathData="M0,26 L16,2h9L9,26zM13,26 L29,2h10L28,19h14l-5,7z"/>
+    </group>
+</vector>

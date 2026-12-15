@@ -1,0 +1,6 @@
+<resources>
+    <bool name="light_bars">true</bool>
+    <color name="strive_base">#F3F8FF</color>
+    <color name="strive_brand">#10151C</color>
+    <color name="strive_on_brand">#FFFFFF</color>
+</resources>
