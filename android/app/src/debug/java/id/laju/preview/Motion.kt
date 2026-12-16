@@ -53,8 +53,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 // #61 Analog Spring Gauge + #59 Scrubbing Sparkline -> statistics
 // #37 Optics Toggle                                 -> switches (thumb glides, track fades)
 internal object Motion {
-    const val Charge = 920
-    const val Open = 880
+    const val Charge = 140
+    const val Open = 420
     const val Screen = 220   // page and sheet content crossfade
     const val Tab = 140      // tab crossfade
     const val Travel = 360   // shared-axis position, independent of opacity

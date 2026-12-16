@@ -33,7 +33,9 @@ internal data class Item(
     val instant: Long = 0,
     val peak: Double? = null,
     val failed: Boolean = false,
-) : Serializable
+) : Serializable {
+    val countsAsTrip get() = type == Category.TRIP && !failed
+}
 
 internal data class Vehicle(
     val official: Long,

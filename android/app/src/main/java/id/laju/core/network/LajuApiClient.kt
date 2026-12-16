@@ -169,10 +169,11 @@ class LajuApiClient(
             active to closed
         }
 
-    override fun listServices(vehicleId: String): ApiOutcome<List<ServiceRecord>> =
-        request("GET", "/v1/vehicles/$vehicleId/services", null, null) { json ->
+    override fun listServices(vehicleId: String, limit: Int, cursor: String?): ApiOutcome<Page<ServiceRecord>> {
+        val query = buildQuery("limit" to limit.toString(), "cursor" to cursor)
+        return request("GET", "/v1/vehicles/$vehicleId/services$query", null, null) { json ->
             val items = json.getJSONArray("items")
-            List(items.length()) { i ->
+            val services = List(items.length()) { i ->
                 val o = items.getJSONObject(i)
                 ServiceRecord(
                     serviceId = o.getString("service_id"),
@@ -190,7 +191,9 @@ class LajuApiClient(
                     nextDueDate = o.optStringOrNull("next_due_date"),
                 )
             }
+            Page(services, json.optStringOrNull("next_cursor"))
         }
+    }
 
     override fun listAdjustments(vehicleId: String): ApiOutcome<List<AdjustmentRecord>> =
         request("GET", "/v1/vehicles/$vehicleId/adjustments", null, null) { json ->

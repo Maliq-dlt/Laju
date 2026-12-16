@@ -5,6 +5,8 @@ import id.laju.core.data.OutboxSyncWorker
 import id.laju.core.data.SyncEnvironment
 import id.laju.core.database.LajuDatabase
 import id.laju.core.location.TripRecorderService
+import id.laju.core.model.ApiOutcome
+import id.laju.core.network.LajuApiClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,7 +19,7 @@ sealed interface AuthState {
     data object SignedOut : AuthState
     data class SignedIn(val ownerId: String) : AuthState
 
-    /** Local data of [ownerId] stays usable offline, but cloud sync waits until the owner signs in again. */
+    /** Local data of [ownerId] is retained. Re-verification is required to reopen it. */
     data class SignInRequired(val ownerId: String) : AuthState
 }
 
@@ -64,7 +66,7 @@ class SessionManager(
 
     sealed interface SignUpResult {
         data object NeedsConfirmation : SignUpResult
-        data object SignedIn : SignUpResult
+        data object Registered : SignUpResult
         data object Rejected : SignUpResult
         data object Unavailable : SignUpResult
         data object RecordingActive : SignUpResult
@@ -73,11 +75,13 @@ class SessionManager(
     /** Call once from Application.onCreate: reopens the last account without network. */
     fun restore() {
         val owner = vault.currentOwner() ?: return
-        val restored = vault.load(owner)
+        val restored = vault.load(owner)?.takeIf { it.offlineEmail(owner, apiBaseUrl) != null }
         synchronized(lock) { tokens = restored }
         _state.value = if (restored != null) AuthState.SignedIn(owner) else AuthState.SignInRequired(owner)
         if (restored != null) OutboxSyncWorker.schedule(app, owner)
     }
+
+    fun offlineEmail(owner: String): String? = tokens?.offlineEmail(owner, apiBaseUrl)
 
     suspend fun signIn(email: String, password: String): SignInResult = withContext(Dispatchers.IO) {
         if (TripRecorderService.snapshot.value.recording) return@withContext SignInResult.RecordingActive
@@ -85,18 +89,15 @@ class SessionManager(
             AuthResult.InvalidCredentials, AuthResult.SessionRevoked -> SignInResult.InvalidCredentials
             AuthResult.Unavailable -> SignInResult.Unavailable
             is AuthResult.SignUpAccepted -> SignInResult.InvalidCredentials
-            is AuthResult.Ok -> acceptTokens(r.tokens)
+            is AuthResult.Ok -> acceptTokens(r.tokens.copy(email = r.tokens.email ?: email.trim()))
         }
     }
 
     /** Additive local-self-signup path. The normal project has this disabled in Auth. */
-    suspend fun signUp(email: String, password: String): SignUpResult = withContext(Dispatchers.IO) {
+    suspend fun signUp(email: String, password: String, name: String): SignUpResult = withContext(Dispatchers.IO) {
         if (TripRecorderService.snapshot.value.recording) return@withContext SignUpResult.RecordingActive
-        when (val result = auth.signUp(email, password)) {
-            is AuthResult.Ok -> {
-                acceptTokens(result.tokens)
-                SignUpResult.SignedIn
-            }
+        when (val result = auth.signUp(email, password, name)) {
+            is AuthResult.Ok -> SignUpResult.Registered
             is AuthResult.SignUpAccepted -> if (result.needsConfirmation) {
                 SignUpResult.NeedsConfirmation
             } else SignUpResult.Rejected
@@ -110,6 +111,7 @@ class SessionManager(
 
     suspend fun completeGoogle(code: String, verifier: String, state: String, expectedState: String): SignInResult =
         withContext(Dispatchers.IO) {
+            if (TripRecorderService.snapshot.value.recording) return@withContext SignInResult.RecordingActive
             if (state != expectedState) return@withContext SignInResult.InvalidCredentials
             when (val result = auth.exchangePkce(code, verifier)) {
                 is AuthResult.Ok -> acceptTokens(result.tokens)
@@ -118,7 +120,14 @@ class SessionManager(
             }
         }
 
-    private suspend fun acceptTokens(tokens: AuthTokens): SignInResult {
+    private suspend fun acceptTokens(candidate: AuthTokens): SignInResult {
+        // A fresh session may start sync and unlock local data only after /me confirms its owner.
+        val api = LajuApiClient(apiBaseUrl, { candidate.accessToken }, apiKey)
+        val info = (api.getAccount() as? ApiOutcome.Success)?.data
+        val tokens = candidate.verifiedFor(info, apiBaseUrl) ?: run {
+            auth.signOut(candidate.accessToken)
+            return SignInResult.Unavailable
+        }
         val owner = tokens.ownerId
         val previous = vault.currentOwner()
         if (previous != null && previous != owner) closeAccount(previous) // keeps A's data, locked
@@ -213,8 +222,9 @@ class SessionManager(
                     revoke(ownerId)
                     return null
                 }
-                vault.save(r.tokens)
-                tokens = r.tokens
+                val refreshed = r.tokens.copy(email = r.tokens.email ?: current.email, verifiedProject = current.verifiedProject)
+                vault.save(refreshed)
+                tokens = refreshed
                 r.tokens.accessToken
             }
             AuthResult.SessionRevoked, AuthResult.InvalidCredentials, is AuthResult.SignUpAccepted -> {
@@ -228,6 +238,10 @@ class SessionManager(
     override fun database(ownerId: String): LajuDatabase = synchronized(databases) {
         check(ownerId !in wiping) { "Local data of this account is being deleted" }
         databases.getOrPut(ownerId) { LajuDatabase.open(app, ownerId) }
+    }
+
+    internal fun requireLogin(ownerId: String) = synchronized(lock) {
+        if (tokens?.ownerId == ownerId) revoke(ownerId)
     }
 
     private fun revoke(ownerId: String) {

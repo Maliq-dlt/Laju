@@ -20,7 +20,6 @@ const viewport = $('#viewport')
 const nav = $('nav')
 const themeColor = $('meta[name=theme-color]')
 const openingCurve = 'cubic-bezier(.26,.05,.39,1)'
-const zoomCurve = 'cubic-bezier(.31,0,.51,1)'
 const animations = []
 let frameId, deadline, run = 0
 function reset() {
@@ -64,8 +63,7 @@ function expand(id) {
   const x = d.left - bounds.left + d.width/2, y = d.top - bounds.top + d.height/2
   const end = Math.hypot(Math.max(x,bounds.width-x), Math.max(y,bounds.height-y)) + 2
   const circle = r => `circle(${r}px at ${x}px ${y}px)`
-  const offset = `translate3d(${x-bounds.width*.5}px,${y-bounds.height*.45}px,0) scale(.34)`
-  const options = {duration:880, easing:openingCurve, fill:'both'}
+  const options = {duration:420, easing:openingCurve, fill:'both'}
   if (CSS.supports('clip-path',circle(d.width/2))) {
     animations.push(viewport.animate([{clipPath:circle(d.width/2)},{clipPath:circle(end)}],options))
     const wake = $('#wake')
@@ -74,13 +72,13 @@ function expand(id) {
     wake.hidden = false
     animations.push(wake.animate([{transform:'scale(1)'},{transform:'scale('+end*2/d.width+')'}],options))
     animations.push(wake.animate([{opacity:0},{opacity:.20,offset:.16},{opacity:0,offset:.72},{opacity:0}],
-      {duration:880,fill:'both'}))
+      {duration:420,fill:'both'}))
   }
-  const zoom = app.animate([{transform:offset},{transform:'translate3d(0,0,0) scale(1)'}], {...options,easing:zoomCurve})
-  animations.push(zoom)
+  const reveal = app.animate([{transform:'translateY(8px)'},{transform:'none'}],options)
+  animations.push(reveal)
   intro.classList.add('opening')
   animations.push(intro.animate([{opacity:1},{opacity:0}],{...options,duration:155,delay:18}))
-  zoom.onfinish = zoom.oncancel = () => finish(id)
+  reveal.onfinish = reveal.oncancel = () => finish(id)
 }
 play.onclick = () => {
   if (opening) return
@@ -88,16 +86,14 @@ play.onclick = () => {
   const id = ++run
   if (reduced.matches) return finish(id)
   let startTime
-  // A suspended tab or an unsupported animation must never strand the user at 100%.
-  deadline = setTimeout(() => finish(id), 2400)
+  // A suspended tab or an unsupported animation must never strand the user on the opening screen.
+  deadline = setTimeout(() => finish(id), 1100)
   function frame(now) {
     if (!opening || id !== run) return
     if (reduced.matches) return finish(id)
     if (startTime === undefined) startTime = now
-    const fraction = Math.min(1, (now-startTime)/920)
+    const fraction = Math.min(1, (now-startTime)/140)
     ring.style.strokeDashoffset = 490.09*(1-fraction)
-    const label = Math.floor(100*fraction)+'%'
-    if (disc.textContent !== label) disc.textContent = label
     if (fraction < 1) frameId = requestAnimationFrame(frame)
     else {
       try { expand(id) } catch { finish(id) }
@@ -365,23 +361,24 @@ function render(next, initial=false, origin=null) {
     main.replaceChildren(view)
     return
   }
+  if (typeof previous === 'number' && typeof next === 'number') {
+    // One opaque page even when the user changes tabs mid-transition.
+    main.replaceChildren(view)
+    view.animate([{transform:'translateX('+(next>previous?12:-12)+'px)'},{transform:'none'}],
+      {duration:200,easing:'cubic-bezier(.2,0,.2,1)'})
+    main.focus({preventScroll:true})
+    return
+  }
   for(const el of Array.from(main.children)) if(el!==old) el.remove()
   old.setAttribute('inert','')
   old.setAttribute('aria-hidden','true')
   main.append(view)
-  const tabsOnly = typeof previous === 'number' && typeof next === 'number'
-  const forward = tabsOnly ? next > previous : typeof next === 'string'
-  const dir = forward ? 1 : -1
   const from = {opacity:getComputedStyle(old).opacity,transform:getComputedStyle(old).transform}
   old.getAnimations().forEach(a => a.cancel())
-  let duration = tabsOnly ? 470 : 420
+  let duration = 340
   const rest = {opacity:1,transform:'translate3d(0,0,0) scale(1)'}
   let enter = {opacity:0,transform:'translateY(20px) scale(.965)'}
   let leave = {opacity:0,transform:'translateY(-12px) scale(.96)'}
-  if (tabsOnly) {
-    enter = {opacity:0,transform:'translate3d('+dir*36+'%,12px,0) scale(.92)'}
-    leave = {opacity:0,transform:'translate3d('+(-dir*29)+'%,8px,0) scale(.94)'}
-  }
   // Zoom the destination from the actual control rather than the centre of the screen.
   const reverse = previous==='vehicle' && next===1 || previous==='alerts' && next===previousTab
   const target = reverse ? (previous==='alerts' ? $('header button') :
@@ -509,7 +506,7 @@ function paint(g) {
     name.style.transform='translate3d(0,'+offset*100+'%,0)'
     name.style.opacity=1-.65*Math.abs(offset)
     const weight = i===vehicle ? 1-t : t
-    g.dots[i].style.width=(7+17*weight)+'px'
+    g.dots[i].style.transform='scaleX('+((7+11*weight)/18)+')'
     g.dots[i].style.opacity=.45+.55*weight
   })
 }
@@ -520,7 +517,6 @@ function finishChange(g,accept) {
       el.classList.toggle('selected',i===vehicle)
       el.setAttribute('aria-hidden',String(i!==vehicle))
       clearPose(el)
-      el.style.removeProperty('width')
     })
     g.view.classList.remove('moving')
     const next = schedule[vehicle]

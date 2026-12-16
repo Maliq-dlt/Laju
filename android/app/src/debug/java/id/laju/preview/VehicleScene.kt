@@ -9,11 +9,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -51,8 +49,8 @@ private fun Modifier.studioFloor(light: Color, shadow: Color) = drawBehind {
 }
 
 @Composable private fun StudioFloor(height: Dp, content: @Composable () -> Unit) {
-    val light = Color.White.copy(alpha = if (palette == StudioNight) .06f else .55f)
-    val shadow = Color.Black.copy(alpha = if (palette == StudioNight) .45f else .16f)
+    val light = Color.White.copy(alpha = if (palette.dark) .06f else .55f)
+    val shadow = Color.Black.copy(alpha = if (palette.dark) .45f else .16f)
     Box(Modifier.fillMaxWidth().height(height).studioFloor(light, shadow), contentAlignment = Alignment.Center) {
         content()
     }
@@ -114,12 +112,16 @@ private fun Modifier.studioFloor(light: Color, shadow: Color) = drawBehind {
         if (!locked && state.garage.size > 1) Row(Modifier.width(184.dp), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
             Arrow(R.drawable.ic_caret_left, s(R.string.previous)) { select(-1) }
-            Row(Modifier.clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                if (state.garage.size > 7) Text("${i + 1} / ${state.garage.size}", style = Label, color = subdued)
+            Row(Modifier.clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (state.garage.size > 4) Text("${i + 1} / ${state.garage.size}", style = Label, color = subdued)
                 else state.garage.indices.forEach { n ->
-                    val width by animateDpAsState(if (n == i) 24.dp else 7.dp, lens(), label = "dot")
+                    val stretch = animateFloatAsState(if (n == i) 1f else 0f, lens(), label = "dot")
                     val tone by animateColorAsState(if (n == i) ink else ink.copy(alpha = .29f), fade(motion(Motion.Lens)), label = "dotTone")
-                    Box(Modifier.height(7.dp).width(width).background(tone, RoundedCornerShape(7.dp)))
+                    Canvas(Modifier.size(18.dp, 7.dp)) {
+                        val width = size.height + (size.width - size.height) * stretch.value
+                        drawRoundRect(tone, Offset((size.width - width) / 2, 0f), Size(width, size.height),
+                            androidx.compose.ui.geometry.CornerRadius(size.height / 2))
+                    }
                 }
             }
             Arrow(R.drawable.ic_caret_right, s(R.string.next)) { select(1) }

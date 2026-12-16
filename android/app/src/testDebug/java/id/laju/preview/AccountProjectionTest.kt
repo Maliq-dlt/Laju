@@ -10,6 +10,12 @@ class AccountProjectionTest {
         "2026-12-14T01:00:00Z","s","c",1000000,null,0)
     private fun trip(status: String, seq: Long?) = TripLocalEntity("t","m",
         """{"duration_s":180,"started_at":"2026-12-14T01:00:00Z"}""",2000,"GOOD",status,seq,null,0)
+    @Test fun serviceAndRejectedTripsDoNotCountAsTravel() {
+        val events = listOf(Item(Category.TRIP, true, 2000), Item(Category.SERVICE, true, 1000000),
+            Item(Category.TRIP, false, 150, failed = true))
+        assertEquals(1, events.count { it.countsAsTrip })
+    }
+
     @Test fun timestampsStayWithinApiPrecision() {
         val instant = java.time.Instant.parse("2026-12-14T01:00:00.123456789Z")
         assertEquals("2026-12-14T01:00:00.123Z", observationTime(instant))

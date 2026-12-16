@@ -18,7 +18,7 @@ interface VehicleRepository {
     fun listVehicles(limit: Int = 50, cursor: String? = null): ApiOutcome<Page<VehicleSnapshot>>
     fun getVehicle(vehicleId: String): ApiOutcome<VehicleSnapshot>
     fun listReminders(vehicleId: String): ApiOutcome<Pair<ReminderSummary?, List<ReminderSummary>>>
-    fun listServices(vehicleId: String): ApiOutcome<List<ServiceRecord>>
+    fun listServices(vehicleId: String, limit: Int = 50, cursor: String? = null): ApiOutcome<Page<ServiceRecord>>
     fun listAdjustments(vehicleId: String): ApiOutcome<List<AdjustmentRecord>>
 }
 

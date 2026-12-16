@@ -42,7 +42,7 @@ class MotionTest {
     }
 
     @Test fun openingLeadsTheDashboardAndCoastsToRest() {
-        assertEquals(1800, Motion.Charge + Motion.Open)
+        assertTrue(Motion.Charge + Motion.Open in 400..600)
         val p = (0..1000).map { dashboardProgress(it / 1000f) }
         assertCalm("Cushioned landing", p)
         assertTrue(p[300] < OpeningCurve.transform(.30f))
@@ -61,11 +61,7 @@ class MotionTest {
         assertTrue(!commitSwipe(.12f, -1.5f))
     }
 
-    @Test fun dashboardGrowsWithTheAperture() {
-        val scale = (0..1000).map { dashboardScale(it / 1000f) }
-        assertEquals(.34f, scale.first(), .001f)
-        assertCalm("Dashboard zoom", scale)
-        assertTrue(scale[350] in .40f.. .80f)
+    @Test fun travelHonorsReducedMotion() {
         assertCalm("Travel", samples(travel(Motion.Travel)))
         assertEquals(1f, samples(travel(0)).last(), .001f)
     }
@@ -118,12 +114,12 @@ class MotionTest {
     }
 
     @Test fun loginNeedsAnActiveMatchingDatabaseIdentity() {
-        val email = " test@example.invalid "
+        val session = id.laju.core.auth.AuthTokens("a", "fixture", "fixture", 42, " test@example.invalid ")
         val info = id.laju.core.model.AccountInfo("a", id.laju.core.model.AccountStatus.ACTIVE, "aal1", "v1", 1, "")
-        assertEquals(null, activeProfile("a", email, null))
-        assertEquals(null, activeProfile("b", email, info))
-        assertEquals(null, activeProfile("a", email, info.copy(accountStatus = id.laju.core.model.AccountStatus.DELETING)))
-        assertEquals("test@example.invalid", activeProfile("a", email, info)?.email)
+        assertEquals(null, session.verifiedFor(null, "project"))
+        assertEquals(null, session.copy(ownerId = "b").verifiedFor(info, "project"))
+        assertEquals(null, session.verifiedFor(info.copy(accountStatus = id.laju.core.model.AccountStatus.DELETING), "project"))
+        assertEquals("test@example.invalid", session.verifiedFor(info, "project")?.offlineEmail("a", "project"))
     }
 
     @Test fun durationsMatchTheBrief() {

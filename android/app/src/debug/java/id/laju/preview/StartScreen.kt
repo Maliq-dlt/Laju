@@ -44,10 +44,9 @@ import id.laju.R
 internal val LocalOpening = compositionLocalOf { false }
 internal val OpeningCurve = CubicBezierEasing(.26f, .05f, .39f, 1f)
 
-// The aperture leads the content. The last part of the zoom coasts to rest.
+// The aperture leads the content. The content moves only a few dp.
 private val DashboardCurve = CubicBezierEasing(.31f, 0f, .51f, 1f)
 internal fun dashboardProgress(time: Float) = DashboardCurve.transform(time)
-internal fun dashboardScale(time: Float) = .34f + .66f * dashboardProgress(time)
 
 internal fun coverRadius(width: Float, height: Float, x: Float, y: Float) =
     kotlin.math.hypot(maxOf(x, width - x), maxOf(y, height - y)) + 2f
@@ -66,7 +65,7 @@ internal fun coverRadius(width: Float, height: Float, x: Float, y: Float) =
     var dial by remember { mutableStateOf(Offset.Zero) }
     val lightBackground by remember { derivedStateOf { reveal.floatValue > .65f } }
     val view = LocalView.current
-    val darkIcons = (skip || entered || lightBackground) && palette == StudioDay
+    val darkIcons = (skip || entered || lightBackground) && !palette.dark
     SideEffect {
         WindowCompat.getInsetsController(window, view).apply {
             isAppearanceLightStatusBars = darkIcons
@@ -98,17 +97,10 @@ internal fun coverRadius(width: Float, height: Float, x: Float, y: Float) =
     val covering = !skip && !entered
     Box(Modifier.fillMaxSize().background(Color.Black).onGloballyPositioned { origin = it.positionInRoot() }) {
         // Keep the destination laid out at its final size throughout the reveal.
-        // Fill the aperture even while the scaled page is narrower than its diameter.
         val backdrop = Brush.verticalGradient(0f to Color(palette.heroTop), .62f to Color(palette.heroBottom))
         val destination = if (covering) Modifier.clearAndSetSemantics { }.graphicsLayer {
             val t = reveal.floatValue
-            val remaining = 1f - dashboardProgress(t)
-            val center = dial - origin
-            scaleX = dashboardScale(t)
-            scaleY = scaleX
-            // Place the vehicle near the dial, then settle to the native layout.
-            translationX = (center.x - size.width * .5f) * remaining
-            translationY = (center.y - size.height * .45f) * remaining
+            translationY = 8.dp.toPx() * (1f - dashboardProgress(t))
         } else Modifier
         Box(Modifier.fillMaxSize().background(backdrop).then(destination)) {
             CompositionLocalProvider(LocalOpening provides covering) { content() }
@@ -153,7 +145,6 @@ internal fun coverRadius(width: Float, height: Float, x: Float, y: Float) =
                 Spacer(Modifier.height(72.dp))
                 val color = Color.White
                 val inverse = Color.Black
-                val percent by remember { derivedStateOf { (progress.value * 100).toInt() } }
                 Box(Modifier.size(190.dp).clip(CircleShape)
                     .onGloballyPositioned {
                         dial = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f)
@@ -164,7 +155,6 @@ internal fun coverRadius(width: Float, height: Float, x: Float, y: Float) =
                     }
                     .semantics {
                         contentDescription = name
-                        if (charging) progressBarRangeInfo = ProgressBarRangeInfo(percent / 100f, 0f..1f)
                     }, contentAlignment = Alignment.Center) {
                     Canvas(Modifier.fillMaxSize()) {
                         val w = 5.dp.toPx()
@@ -183,9 +173,7 @@ internal fun coverRadius(width: Float, height: Float, x: Float, y: Float) =
                     }
                     Box(Modifier.size(126.dp).background(color, CircleShape),
                         contentAlignment = Alignment.Center) {
-                        if (charging) Text("$percent%", maxLines = 1, color = inverse, style = if (wideText) Strong else Hero,
-                            modifier = Modifier.clearAndSetSemantics { })
-                        else Icon(painterResource(R.drawable.ic_play_fill), null,
+                        Icon(painterResource(R.drawable.ic_play_fill), null,
                             Modifier.size(48.dp).offset(x = (-2).dp), tint = inverse)
                     }
                 }

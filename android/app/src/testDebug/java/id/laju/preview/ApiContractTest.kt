@@ -16,6 +16,32 @@ class ApiContractTest {
     private data class Request(val path: String, val method: String, val body: String,
         val key: String?, val auth: String?, val apiKey: String?)
 
+    @Test fun readsAllServicePages() = kotlinx.coroutines.runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1",0),0)
+        val queries = CopyOnWriteArrayList<String>()
+        server.createContext("/v1/vehicles/v/services") { e ->
+            queries.add(e.requestURI.rawQuery.orEmpty())
+            val more = queries.size == 1
+            val items = (if (more) 1..50 else 51..51).joinToString(",") { id ->
+                """{"service_id":"$id","closed_cycle_id":"a","new_cycle_id":"b","anchor_id":"c",
+                    "service_date":"2026-12-14","observed_at":"2026-12-14T00:00:00Z","panel_m":1000,
+                    "before_m":1000,"delta_m":0,"work_type":"Oli"}"""
+            }
+            val cursor = if (more) "\"after-50\"" else "null"
+            val bytes = """{"items":[$items],"next_cursor":$cursor}""".toByteArray()
+            e.sendResponseHeaders(200,bytes.size.toLong())
+            e.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        try {
+            val client = LajuApiClient("http://127.0.0.1:" + server.address.port, { "fixture" })
+            val services = historyPages { cursor -> client.listServices("v", cursor = cursor) }
+            assertEquals((1..51).map { it.toString() }, services.map { it.serviceId })
+            assertEquals(2, queries.size)
+            assertTrue(queries.last().contains("cursor=after-50"))
+        } finally { server.stop(0) }
+    }
+
     @Test fun loginCreateRetryReadAndRejectedSession() {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1",0),0)
         val requests = CopyOnWriteArrayList<Request>()

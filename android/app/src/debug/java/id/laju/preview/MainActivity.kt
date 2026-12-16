@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity() {
                                     Heading("Perjalanan sedang direkam")
                                     Action("Akhiri perjalanan", R.drawable.ic_stop_fill,
                                         enabled = account?.stopping != true) {
-                                        if (account != null) account.stop(context)
+                                        if (account?.ui?.recording == true) account.stop(context)
                                         else id.laju.core.location.TripRecorderService.stop(context)
                                     }
                                 }
@@ -141,7 +141,9 @@ class MainActivity : ComponentActivity() {
             ThemeMode.DARK -> true
             ThemeMode.SYSTEM -> isSystemInDarkTheme()
         }
-        val colors = if (dark) StudioNight else StudioDay
+        val night by animateFloatAsState(if (dark) 1f else 0f,
+            fade(if (state.reduce) 0 else motion(Motion.Screen)), label = "theme")
+        val colors = studioPalette(night)
         val scheme = if (dark) darkColorScheme() else lightColorScheme()
         val inkColor = Color(colors.onSurface)
         CompositionLocalProvider(LocalPalette provides colors, LocalReduce provides state.reduce) {
@@ -277,7 +279,7 @@ private val fills = listOf(R.drawable.ic_house_fill, R.drawable.ic_car_fill, R.d
     var dragging by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val calm = motion(Motion.Lens) > 0
-    val night = palette == StudioNight
+    val night = palette.dark
     BoxWithConstraints(modifier.padding(bottom = 12.dp).widthIn(max = 460.dp).fillMaxWidth(.94f)
         .glass(Color(palette.dock), Color(palette.glassEdge), shape, Color(palette.shadow), 14.dp)
         .padding(5.dp).selectableGroup()

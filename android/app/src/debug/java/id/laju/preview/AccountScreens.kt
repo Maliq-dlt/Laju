@@ -59,8 +59,8 @@ internal fun observationTime(now: Instant = Instant.now()) =
     var register by rememberSaveable { mutableStateOf(false) }
     var displayName by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var confirmation by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
     Spacer(Modifier.height(36.dp))
     Glyph(R.drawable.ic_lock_key, ink, 38)
     Heading(if (register) "Buat akun Strive" else "Masuk ke Strive",
@@ -75,6 +75,12 @@ internal fun observationTime(now: Instant = Instant.now()) =
         AccessHelp(register) { register = !register }
         return@Entry
     }
+    if (model.oauthBusy) {
+        androidx.activity.compose.BackHandler { model.cancelGoogle() }
+        Notice("Selesaikan login di browser atau batalkan untuk mencoba lagi.")
+        Action("Batalkan login Google", primary = false) { model.cancelGoogle() }
+        return@Entry
+    }
     if (register) Input("Nama tampilan", displayName, max = 48) { displayName = it }
     Input("Email", email, KeyboardType.Email, 254) { email = it }
     Input("Kata sandi", password, KeyboardType.Password, 512) { password = it }
@@ -86,12 +92,12 @@ internal fun observationTime(now: Instant = Instant.now()) =
     } else if (model.signing) "Memeriksa akun…" else "Masuk", R.drawable.ic_arrow_right,
         enabled = !model.signing && !model.registering && email.contains('@') && password.isNotEmpty() &&
             (!register || displayName.isNotBlank() && password == confirmation && password.length >= 8)) {
-        if (register) model.register(email, password, confirmation) else model.login(email, password)
+        if (register) model.register(email, password, confirmation, displayName) else model.login(email, password)
         password = ""
         confirmation = ""
     }
-    Action(if (model.oauthBusy) "Menunggu Google…" else "Lanjutkan dengan Google", primary = false,
-        enabled = !model.signing && !model.registering && !model.oauthBusy) { model.beginGoogle(context) }
+    Action("Lanjutkan dengan Google", primary = false,
+        enabled = !model.signing && !model.registering) { model.beginGoogle(context) }
     AccessHelp(register) { register = !register }
 }
 
@@ -110,7 +116,7 @@ internal val LocalProfile = compositionLocalOf<VerifiedProfile?> { null }
         Text("Email masuk", style = Small, color = subdued)
         Text(profile.email, style = Strong, color = ink)
         Rule()
-        PairLine("Status akun", "Aktif")
+        PairLine("Status akun", if (state.online) "Aktif" else "Terakhir terverifikasi")
         PairLine("Kendaraan", state.garage.size.toString())
     }
     Notice("Garasi, riwayat, dan jadwal servis terhubung ke akun ini.")
@@ -257,7 +263,7 @@ private fun AccountController.ready() = (deviceOnly || signed) && !busy && !canR
                         PairLine("Di perangkat", km(car.estimate))
                         if (a.deviceOnly) {
                             PairLine("Odometer awal", km(car.official))
-                            PairLine("Perjalanan", car.events.size.toString())
+                            PairLine("Perjalanan", car.events.count { it.countsAsTrip }.toString())
                         } else {
                             PairLine("Tersinkron", km(car.official))
                             PairLine("Menunggu", car.waiting.size.toString())

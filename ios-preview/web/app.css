@@ -48,8 +48,8 @@ p{line-height:1.55;color:var(--muted);margin:8px 0}
 .stage img{display:block;width:100%;height:100%;object-fit:contain;position:absolute;inset:0;z-index:1;opacity:0}
 .stage img.selected{opacity:1}
 .pager{justify-content:center;gap:7px}
-.pager i{border-radius:8px;width:7px;height:7px;background:var(--muted);opacity:.45}
-.pager i.selected{width:24px;opacity:1;background:var(--ink)}
+.pager i{border-radius:8px;width:18px;transform:scaleX(.389);height:7px;background:var(--muted);opacity:.45}
+.pager i.selected{transform:scaleX(1);opacity:1;background:var(--ink)}
 .stats{gap:0;align-items:stretch}
 .stats button{width:50%;flex-direction:column;align-items:flex-start;text-align:left;padding:0 6px}
 .stats button+button{padding-left:14px;border-left:1px solid var(--shadow)}
@@ -73,11 +73,11 @@ a{display:inline-block;padding:14px 8px;color:inherit}
 @media(max-height:500px){#intro{flex-direction:row;gap:8px}#wordmark{font-size:28px}#wordmark svg{width:36px}}
 @media(prefers-reduced-motion:no-preference){
   #viewport:before{transition:opacity .3s ease}
-  .pager i{transition:width .32s ease,opacity .25s ease,background-color .25s ease}
+  .pager i{transition:transform .32s ease,opacity .25s ease,background-color .25s ease}
   button{transition:opacity .14s ease,transform .22s ease,color .2s ease}
   button:not(#play):active{transform:scale(.98)}
   .glass,.panel,nav,.lens,.primary,#app{transition-property:color,background-color,box-shadow,border-color,transform;transition-duration:.28s;transition-timing-function:ease}
-  .lens{transition:transform 470ms cubic-bezier(.29,.04,.23,1),background-color .28s ease}
+  .lens{transition:transform 260ms cubic-bezier(.29,.04,.23,1),background-color .28s ease}
 }
 
 #wake{position:absolute;width:126px;height:126px;border-radius:50%;border:2px solid white;pointer-events:none}

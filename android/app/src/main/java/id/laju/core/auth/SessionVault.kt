@@ -54,11 +54,14 @@ object SessionSealer {
         .put("access_token", t.accessToken)
         .put("refresh_token", t.refreshToken)
         .put("expires_at_ms", t.expiresAtMs)
+        .put("email", t.email)
+        .put("verified_project", t.verifiedProject)
         .toString().toByteArray(Charsets.UTF_8)
 
     fun decode(bytes: ByteArray, expectedOwner: String): AuthTokens? = try {
         val o = JSONObject(String(bytes, Charsets.UTF_8))
-        AuthTokens(o.getString("owner_id"), o.getString("access_token"), o.getString("refresh_token"), o.getLong("expires_at_ms"))
+        AuthTokens(o.getString("owner_id"), o.getString("access_token"), o.getString("refresh_token"),
+            o.getLong("expires_at_ms"), o.opt("email") as? String, o.opt("verified_project") as? String)
             .takeIf { it.ownerId == expectedOwner }
     } catch (_: JSONException) {
         null

@@ -1,5 +1,7 @@
 package id.laju.core.auth
 
+import id.laju.core.model.AccountInfo
+import id.laju.core.model.AccountStatus
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -12,7 +14,16 @@ data class AuthTokens(
     val accessToken: String,
     val refreshToken: String,
     val expiresAtMs: Long,
-)
+    val email: String? = null,
+    val verifiedProject: String? = null,
+) {
+    internal fun verifiedFor(info: AccountInfo?, project: String): AuthTokens? =
+        if (info?.ownerId == ownerId && info.accountStatus == AccountStatus.ACTIVE && !email.isNullOrBlank())
+            copy(verifiedProject = project, email = email.trim()) else null
+
+    fun offlineEmail(owner: String, project: String): String? =
+        email?.takeIf { ownerId == owner && verifiedProject == project && it.isNotBlank() }
+}
 
 sealed interface AuthResult {
     data class Ok(val tokens: AuthTokens) : AuthResult
@@ -60,8 +71,10 @@ class GoTrueClient(
      * Additive self-registration hook for the separately approved local signup profile.
      * The normal project configuration keeps signup disabled, so that server remains closed.
      */
-    fun signUp(email: String, password: String): AuthResult = try {
-        requestJson("$authBase/signup", JSONObject().put("email", email).put("password", password))
+    fun signUp(email: String, password: String, name: String? = null): AuthResult = try {
+        val body = JSONObject().put("email", email).put("password", password)
+        if (!name.isNullOrBlank()) body.put("data", JSONObject().put("display_name", name.trim()))
+        requestJson("$authBase/signup", body)
     } catch (_: IOException) {
         AuthResult.Unavailable
     } catch (_: JSONException) {
@@ -72,11 +85,11 @@ class GoTrueClient(
     fun googleAuthorizeUrl(redirectUri: String, state: String, codeChallenge: String): String {
         val q = listOf(
             "provider" to "google",
-            "redirect_to" to redirectUri,
+            // GoTrue adds code to the redirect URL. Its provider state is separate from ours.
+            "redirect_to" to "$redirectUri?state=$state",
             "flow_type" to "pkce",
             "code_challenge" to codeChallenge,
             "code_challenge_method" to "S256",
-            "state" to state,
         ).joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, Charsets.UTF_8.name())}" }
         return "$authBase/authorize?$q"
     }
@@ -147,16 +160,13 @@ class GoTrueClient(
                 }
             }
             val json = JSONObject(raw)
-            val user = json.optJSONObject("user")
-            val userId = user?.optString("id")?.takeIf { UUID.matches(it.lowercase()) }?.lowercase()
-            val access = json.optString("access_token").takeIf { it.isNotBlank() }
-            val refresh = json.optString("refresh_token").takeIf { it.isNotBlank() }
-            if (access != null && refresh != null && userId != null) {
-                val expires = json.optLong("expires_in", 0L)
-                if (expires !in 1..86_400) return AuthResult.Unavailable
-                return AuthResult.Ok(AuthTokens(userId, access, refresh, nowMs() + expires * 1_000))
+            if (json.has("access_token") || json.has("refresh_token")) {
+                return try { AuthResult.Ok(parseTokens(json, nowMs())) }
+                catch (_: IllegalArgumentException) { AuthResult.Unavailable }
             }
-            return if (userId != null) AuthResult.SignUpAccepted(userId, needsConfirmation = true)
+            val user = json.optJSONObject("user") ?: json
+            val id = user.optString("id").lowercase()
+            return if (UUID.matches(id)) AuthResult.SignUpAccepted(id, needsConfirmation = true)
             else AuthResult.Unavailable
         } finally {
             conn.disconnect()
@@ -184,7 +194,8 @@ class GoTrueClient(
             require(access.isNotBlank() && refresh.isNotBlank()) { "empty token" }
             val expiresIn = json.getLong("expires_in")
             require(expiresIn in 1..86_400) { "expires_in out of range" }
-            return AuthTokens(ownerId, access, refresh, nowMs + expiresIn * 1_000)
+            val email = (json.getJSONObject("user").opt("email") as? String)?.trim()?.takeIf { '@' in it }
+            return AuthTokens(ownerId, access, refresh, nowMs + expiresIn * 1_000, email)
         }
     }
 }

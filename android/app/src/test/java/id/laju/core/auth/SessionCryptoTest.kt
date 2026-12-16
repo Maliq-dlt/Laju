@@ -23,6 +23,19 @@ class SessionCryptoTest {
         assertNull("decoded owner must match", SessionSealer.decode(SessionSealer.encode(tokens), ownerB))
     }
 
+    @Test fun onlyVerifiedOwnerAndProjectCanReopenOffline() {
+        val project = "https://example.invalid/functions/v1/api-v1"
+        val fresh = AuthTokens(ownerA, "access", "refresh", 42, email = "a@example.invalid")
+        assertNull(fresh.offlineEmail(ownerA, project))
+        val info = id.laju.core.model.AccountInfo(ownerA, id.laju.core.model.AccountStatus.ACTIVE, "aal1", "v1", 1, "")
+        val saved = requireNotNull(fresh.verifiedFor(info, project))
+        val restored = requireNotNull(SessionSealer.decode(SessionSealer.encode(saved), ownerA))
+        assertEquals(fresh.email, restored.offlineEmail(ownerA, project))
+        assertNull(restored.offlineEmail(ownerB, project))
+        assertNull(restored.offlineEmail(ownerA, "https://other.invalid"))
+        assertNull(SessionSealer.decode(SessionSealer.encode(saved), ownerB))
+    }
+
     @Test fun everySeal_usesAFreshNonce() {
         val a = SessionSealer.seal(key, ownerA, byteArrayOf(1))
         val b = SessionSealer.seal(key, ownerA, byteArrayOf(1))

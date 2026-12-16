@@ -67,6 +67,17 @@ private fun <T> ApiOutcome<T>.checked() = when (this) {
     is ApiOutcome.Failure -> throw ReadFailure(error.httpStatus)
 }
 
+internal suspend fun <T> historyPages(fetch: suspend (String?) -> ApiOutcome<id.laju.core.model.Page<T>>): List<T> {
+    val rows = mutableListOf<T>()
+    var cursor: String? = null
+    repeat(100) {
+        val page = fetch(cursor).checked()
+        rows += page.items
+        cursor = page.nextCursor ?: return rows
+    }
+    throw ReadFailure(0)
+}
+
 internal class AccountRepository(private val sessions: SyncEnvironment, val owner: String) {
     private val db by lazy { sessions.database(owner) }
     private val store by lazy { LocalTripStore(db) }
@@ -106,7 +117,12 @@ internal class AccountRepository(private val sessions: SyncEnvironment, val owne
         sessions.requestSync(owner)
         var cursor: String? = null
         repeat(20) {
-            val page = commands.read { listVehicles(cursor = cursor) }.checked()
+            val result = commands.read { listVehicles(cursor = cursor) }
+            if (result is ApiOutcome.Failure && sessions is id.laju.core.auth.SessionManager &&
+                (result.error.httpStatus == 401 || result.error.code in setOf("ACCOUNT_DISABLED", "ACCOUNT_DELETING"))) {
+                sessions.requireLogin(owner)
+            }
+            val page = result.checked()
             page.items.forEach { db.snapshots().applyServer(it, System.currentTimeMillis()) }
             cycles.update { it + page.items.mapNotNull { v -> v.cycle?.let { c -> v.vehicleId to c } } }
             cursor = page.nextCursor ?: return
@@ -115,25 +131,17 @@ internal class AccountRepository(private val sessions: SyncEnvironment, val owne
     }
 
     suspend fun history(id: String) {
-        val items = mutableListOf<Item>()
-        var cursor: String? = null
-        var pages = 0
-        do {
-            if (++pages > 100) throw ReadFailure(0)
-            val page = commands.read { listTrips(id, cursor = cursor) }.checked()
-            items += page.items.map { t ->
-                Item(Category.TRIP, true, t.distanceM.toLong(), partial = t.quality == TripQuality.PARTIAL,
-                    day = t.startedAtUtc.localDay(), seconds = t.durationS, eventId = t.tripId,
-                    instant = Instant.parse(t.startedAtUtc).toEpochMilli(), peak = t.peakKmh)
-            }
-            cursor = page.nextCursor
-        } while (cursor != null)
-        items += commands.read { listServices(id) }.checked().map { s ->
+        val trips = historyPages { cursor -> commands.read { listTrips(id, cursor = cursor) } }
+        val items = trips.map { t ->
+            Item(Category.TRIP, true, t.distanceM.toLong(), partial = t.quality == TripQuality.PARTIAL,
+                day = t.startedAtUtc.localDay(), seconds = t.durationS, eventId = t.tripId,
+                instant = Instant.parse(t.startedAtUtc).toEpochMilli(), peak = t.peakKmh)
+        } + historyPages { cursor -> commands.read { listServices(id, cursor = cursor) } }.map { s ->
             Item(Category.SERVICE, true, s.panelM, job = s.workType, date = s.serviceDate,
                 previous = s.beforeM, reason = s.notes.orEmpty(), day = LocalDate.parse(s.serviceDate),
                 next = s.nextDueM, eventId = s.serviceId, instant = Instant.parse(s.observedAtUtc).toEpochMilli())
         }
-        history.update { it + (id to items.toList()) }
+        history.update { it + (id to items) }
     }
 
     suspend fun review(id: String, keep: Boolean): Boolean {

@@ -51,7 +51,7 @@ internal data class Totals(val meters: Long, val seconds: Int, val count: Int) {
 }
 
 internal fun PreviewState.series(end: LocalDate, days: Int): List<Totals> {
-    val trips = historyVehicle.events.filter { it.type == Category.TRIP && !it.failed } +
+    val trips = historyVehicle.events.filter { it.countsAsTrip } +
         if (historyVehicle.legacyHistory) listOf(Item(Category.TRIP, true, 12400, seconds = 1440, day = demoStart.minusDays(1))) else emptyList()
     val grouped = trips.groupBy { it.day }
     return List(days) { i ->

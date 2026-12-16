@@ -1,6 +1,8 @@
 package id.laju.preview
 
-import id.laju.R
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 
 // Strive tokens, taken from design test.zip (design/preview.css). Graphite ink is the
 // only brand colour. Positive, warning and negative are semantic and only appear in
@@ -15,6 +17,26 @@ internal data class StudioPalette(
     val heroTop: Long, val heroBottom: Long, val pageTop: Long,
     val primaryTop: Long, val primaryBottom: Long, val list: Long, val segment: Long,
 )
+
+internal val StudioPalette.dark get() = onSurface == StudioNight.onSurface
+
+// Keep text opaque while the surfaces change together.
+internal fun studioPalette(fraction: Float): StudioPalette {
+    if (fraction <= 0f) return StudioDay
+    if (fraction >= 1f) return StudioNight
+    fun blend(a: Long, b: Long) = lerp(Color(a), Color(b), fraction).toArgb().toLong() and 0xffffffffL
+    val day = StudioDay
+    val night = StudioNight
+    return (if (fraction < .5f) day else night).copy(
+        background = blend(day.background, night.background), sky = blend(day.sky, night.sky),
+        surface = blend(day.surface, night.surface), surfaceMuted = blend(day.surfaceMuted, night.surfaceMuted),
+        heroTop = blend(day.heroTop, night.heroTop), heroBottom = blend(day.heroBottom, night.heroBottom),
+        pageTop = blend(day.pageTop, night.pageTop), sheet = blend(day.sheet, night.sheet),
+        dock = blend(day.dock, night.dock), lens = blend(day.lens, night.lens),
+        glass = blend(day.glass, night.glass), list = blend(day.list, night.list),
+        segment = blend(day.segment, night.segment),
+    )
+}
 
 internal val StudioDay = StudioPalette(
     background = 0xfff3f6fa, sky = 0xfff3f8ff, surface = 0xffffffff, surfaceMuted = 0xffd9e0e9,

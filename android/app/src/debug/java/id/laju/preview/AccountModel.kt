@@ -22,17 +22,12 @@ import java.util.UUID
 internal val LocalAccount = compositionLocalOf<AccountController?> { null }
 
 internal data class VerifiedProfile(val owner: String, val email: String)
-internal fun activeProfile(owner: String, email: String, info: AccountInfo?): VerifiedProfile? =
-    if (info?.ownerId == owner && info.accountStatus == AccountStatus.ACTIVE)
-        VerifiedProfile(owner, email.trim()) else null
-
 internal class AccountModel(app: Application) : AndroidViewModel(app) {
     private val sessions = (app as LajuApp).session
     val configured = sessions != null
     val recording = TripRecorderService.snapshot.map { it.recording }.distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, TripRecorderService.snapshot.value.recording)
     val account = MutableStateFlow<AccountController?>(null)
-    // This gate is deliberately not restored from disk or saved instance state.
     var profile by mutableStateOf<VerifiedProfile?>(null)
         private set
     var signing by mutableStateOf(false)
@@ -43,12 +38,10 @@ internal class AccountModel(app: Application) : AndroidViewModel(app) {
         private set
     var registrationMessage by mutableStateOf<String?>(null)
         private set
-    var oauthBusy by mutableStateOf(false)
-        private set
-    private var pendingPkce: PkceState? = null
+    private var pendingPkce by mutableStateOf<PkceState?>(null)
+    val oauthBusy get() = pendingPkce != null
     init {
-        // A restored session alone never opens the garage. Attach a controller only
-        // after /me confirms the identity, or to stop an already running recorder.
+        // Reopen only the profile verified for this sealed session, owner and project.
         if (!configured && recording.value) {
             val device = DeviceGarage.get(app)
             account.value = AccountController(device, TripRecorderService.DEVICE_ONLY, viewModelScope) { }
@@ -57,10 +50,17 @@ internal class AccountModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch {
                 manager.state.collect { auth ->
                     val owner = (auth as? AuthState.SignedIn)?.ownerId
+                    if (auth is AuthState.SignInRequired) error = "Masuk kembali untuk membuka data di perangkat ini."
                     if (profile?.owner != owner) profile = null
                     if (owner != account.value?.owner && !recording.value) {
                         account.value?.close()
                         account.value = null
+                    }
+                    if (owner != null && profile == null) {
+                        manager.offlineEmail(owner)?.let {
+                            attach(owner)
+                            profile = VerifiedProfile(owner, it)
+                        }
                     }
                     if (recording.value && owner != null && account.value == null) attach(owner)
                     account.value?.signed = auth is AuthState.SignedIn
@@ -75,29 +75,16 @@ internal class AccountModel(app: Application) : AndroidViewModel(app) {
     }
     fun login(email: String, password: String) {
         val manager = sessions ?: return
-        if (signing || profile != null || recording.value || account.value?.ui?.recording == true) return
+        if (signing || registering || oauthBusy || profile != null || recording.value || account.value?.ui?.recording == true) return
         signing = true
         error = null
         viewModelScope.launch {
             try {
-                error = when (val result = manager.signIn(email.trim(), password)) {
-                    is SessionManager.SignInResult.SignedIn -> {
-                        val owner = result.ownerId
-                        val verified = CloudCommands(manager, owner).read { getAccount() }
-                        val info = (verified as? ApiOutcome.Success)?.data
-                        val identity = activeProfile(owner, email, info)
-                        if (identity != null && manager.isSignedIn(owner)) {
-                            attach(owner)
-                            profile = identity
-                            null
-                        } else {
-                            manager.signOut()
-                            "Akun belum dapat diverifikasi. Periksa koneksi atau hubungi pengelola Strive."
-                        }
-                    }
+                error = when (manager.signIn(email.trim(), password)) {
+                    is SessionManager.SignInResult.SignedIn -> null
                     SessionManager.SignInResult.InvalidCredentials -> "Email atau kata sandi tidak sesuai."
                     SessionManager.SignInResult.RecordingActive -> "Akhiri perjalanan lebih dahulu."
-                    SessionManager.SignInResult.Unavailable -> "Belum bisa masuk. Periksa koneksi lalu coba lagi."
+                    SessionManager.SignInResult.Unavailable -> "Belum bisa memverifikasi akun. Periksa koneksi atau hubungi pengelola."
                 }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = "Sesi belum dapat dibuka di perangkat ini." }
@@ -105,19 +92,20 @@ internal class AccountModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun register(email: String, password: String, confirmation: String) {
+    fun register(email: String, password: String, confirmation: String, name: String) {
         val manager = sessions ?: return
-        if (registering || signing || recording.value || password.length < 8 || password != confirmation) return
+        if (registering || signing || oauthBusy || recording.value || profile != null) return
+        if (name.isBlank() || name.length > 48 || password.length < 8 || password != confirmation) return
         registering = true
         registrationMessage = null
         error = null
         viewModelScope.launch {
             try {
-                when (manager.signUp(email.trim(), password)) {
+                when (manager.signUp(email.trim(), password, name)) {
                     SessionManager.SignUpResult.NeedsConfirmation -> {
                         registrationMessage = "Pendaftaran diterima. Konfirmasi email Anda, lalu masuk dengan kata sandi tersebut."
                     }
-                    SessionManager.SignUpResult.SignedIn -> {
+                    SessionManager.SignUpResult.Registered -> {
                         registrationMessage = "Akun aktif. Masuk kembali setelah profil selesai disiapkan oleh pengelola."
                     }
                     SessionManager.SignUpResult.Rejected -> error = "Pendaftaran belum tersedia atau data sudah digunakan."
@@ -133,55 +121,48 @@ internal class AccountModel(app: Application) : AndroidViewModel(app) {
     /** Starts OAuth in the system browser. The provider and redirect allowlist stay server-side. */
     fun beginGoogle(context: Context) {
         val manager = sessions ?: run { error = "Koneksi akun belum dikonfigurasi."; return }
-        if (oauthBusy || signing || recording.value) return
+        if (oauthBusy || signing || registering || recording.value || profile != null) return
         val pkce = Pkce.new()
         pendingPkce = pkce
-        oauthBusy = true
         error = null
         runCatching {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(manager.googleAuthorizeUrl(pkce))))
         }.onFailure {
-            oauthBusy = false
             pendingPkce = null
             error = "Browser akun tidak dapat dibuka di perangkat ini."
         }
     }
 
+    fun cancelGoogle() {
+        pendingPkce = null
+    }
+
     fun consumeGoogleCallback(uri: Uri?) {
         val pkce = pendingPkce ?: return
-        val code = uri?.getQueryParameter("code")
-        val state = uri?.getQueryParameter("state")
-        pendingPkce = null
-        oauthBusy = false
-        if (code.isNullOrBlank() || state.isNullOrBlank()) {
-            error = uri?.getQueryParameter("error_description") ?: "Login Google dibatalkan."
+        if (uri == null || uri.scheme != "strive" || uri.authority != "auth" || uri.path != "/callback") return
+        val state = uri.getQueryParameters("state").singleOrNull() ?: return
+        if (state != pkce.state) return
+        cancelGoogle()
+        val code = uri.getQueryParameters("code").singleOrNull()
+        if (code.isNullOrBlank() || uri.getQueryParameter("error") != null) {
+            error = "Login Google dibatalkan."
             return
         }
+        signing = true
         viewModelScope.launch {
             try {
-                when (val result = requireNotNull(sessions).completeGoogle(code, pkce.verifier, state, pkce.state)) {
-                    is SessionManager.SignInResult.SignedIn -> verifySignedIn(result.ownerId, "Google")
-                    SessionManager.SignInResult.InvalidCredentials -> error = "Login Google belum dapat diverifikasi."
-                    SessionManager.SignInResult.Unavailable -> error = "Login Google belum tersedia. Periksa provider dan redirect URL."
-                    SessionManager.SignInResult.RecordingActive -> error = "Akhiri perjalanan lebih dahulu."
+                error = when (requireNotNull(sessions).completeGoogle(code, pkce.verifier, state, pkce.state)) {
+                    is SessionManager.SignInResult.SignedIn -> null
+                    SessionManager.SignInResult.InvalidCredentials -> "Login Google belum dapat diverifikasi."
+                    SessionManager.SignInResult.Unavailable -> "Login Google belum tersedia. Periksa provider dan redirect URL."
+                    SessionManager.SignInResult.RecordingActive -> "Akhiri perjalanan lebih dahulu."
                 }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = "Login Google belum dapat diselesaikan." }
+            finally { signing = false }
         }
     }
 
-    private suspend fun verifySignedIn(owner: String, email: String) {
-        val manager = requireNotNull(sessions)
-        val response = CloudCommands(manager, owner).read { getAccount() }
-        val identity = activeProfile(owner, email, (response as? ApiOutcome.Success)?.data)
-        if (identity != null && manager.isSignedIn(owner)) {
-            attach(owner)
-            profile = identity
-        } else {
-            manager.signOut()
-            error = "Akun Google belum mempunyai profil Strive aktif."
-        }
-    }
     private fun logout() {
         val current = account.value ?: return
         if (signing || current.busy || current.ui.locked) return
@@ -189,7 +170,6 @@ internal class AccountModel(app: Application) : AndroidViewModel(app) {
         current.busy = true
         viewModelScope.launch {
             try {
-                profile = null
                 if (sessions?.signOut() == false) current.message = "Akhiri perjalanan lebih dahulu."
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { current.message = "Belum dapat keluar. Coba lagi." }
@@ -321,7 +301,10 @@ internal class AccountController(
                 withContext(Dispatchers.IO) { repo.history(id) }
                 historyStatus = null
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { historyStatus = "Riwayat cloud belum lengkap. Coba sinkronkan kembali." }
+            catch (_: Exception) {
+                activeHistory = null
+                historyStatus = "Riwayat cloud belum lengkap. Coba sinkronkan kembali."
+            }
         }
     }
 

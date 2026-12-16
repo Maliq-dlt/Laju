@@ -15,7 +15,8 @@ class AuthRegistrationTest {
         server.createContext("/auth/v1/signup") { exchange ->
             val body = exchange.requestBody.bufferedReader().use { it.readText() }
             assertTrue(body.contains("demo@example.invalid"))
-            val response = """{"user":{"id":"00000000-0000-4000-8000-000000000001"}}"""
+            assertEquals("Nama Uji", org.json.JSONObject(body).getJSONObject("data").getString("display_name"))
+            val response = """{"id":"00000000-0000-4000-8000-000000000001"}"""
             exchange.sendResponseHeaders(200, response.toByteArray().size.toLong())
             exchange.responseBody.use { it.write(response.toByteArray()) }
         }
@@ -24,11 +25,17 @@ class AuthRegistrationTest {
             val client = GoTrueClient("http://127.0.0.1:${server.address.port}", "public-test")
             assertEquals(
                 AuthResult.SignUpAccepted("00000000-0000-4000-8000-000000000001", true),
-                client.signUp("demo@example.invalid", "password123"),
+                client.signUp("demo@example.invalid", "password123", "Nama Uji"),
             )
         } finally {
             server.stop(0)
         }
+    }
+
+    @Test fun googleProfileUsesProviderEmail() {
+        val response = org.json.JSONObject("""{"user":{"id":"00000000-0000-4000-8000-000000000001",
+            "email":"demo@example.invalid"},"access_token":"fixture","refresh_token":"fixture","expires_in":3600}""")
+        assertEquals("demo@example.invalid", GoTrueClient.parseTokens(response, 0).email)
     }
 
     @Test fun pkceUrlContainsProviderAndRedirectState() {
@@ -38,7 +45,9 @@ class AuthRegistrationTest {
         assertTrue(url.contains("provider=google"))
         assertTrue(url.contains("flow_type=pkce"))
         assertTrue(url.contains("code_challenge_method=S256"))
-        assertTrue(url.contains("strive%3A%2F%2Fauth%2Fcallback"))
+        val redirect = url.substringAfter("redirect_to=").substringBefore('&')
+        assertEquals("strive://auth/callback?state=" + pkce.state, java.net.URLDecoder.decode(redirect, "UTF-8"))
+        assertTrue(!url.contains("&state="))
         assertTrue(pkce.verifier.length >= 43)
         assertEquals(43, pkce.challenge.length)
         assertTrue(pkce.state.isNotBlank())
