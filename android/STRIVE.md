@@ -3,7 +3,7 @@
 ## Membuka aplikasi
 Ketuk Play untuk membuka Strive. Login pertama memerlukan koneksi. Aplikasi memeriksa pemilik dan status ACTIVE lewat GET /v1/me sebelum menyimpan sesi dan memulai sinkronisasi. Pada proyek produksi, pendaftaran tetap ditutup dan akun dibuat pengelola melalui prosedur di docs/OPERATIONS.md. Overlay lokal yang disetujui pemilik menyediakan pendaftaran email dengan konfirmasi untuk uji terpisah. Login Google memerlukan provider aktif dan izin redirect aplikasi untuk strive://auth/callback dengan parameter state per percobaan. GoTrue menambahkan code ke URL tersebut. Jika browser ditutup, pilih Batalkan login Google untuk mencoba lagi. Lihat Pengaturan → Profil saya untuk memeriksa email yang digunakan masuk dan jumlah kendaraan. Keluar dari akun melalui Pengaturan.
 
-Tanpa konfigurasi Supabase, APK tetap di layar masuk dan isian dinonaktifkan. Jangan mengganti APK GPS lokal di HP utama jika masih memerlukan akses ke rekamannya. Data lama tidak dihapus atau dipindahkan. Gunakan emulator terpisah untuk pengujian. Demo interaktif dengan data sintetis tersedia terpisah di Strive-Offline.html. Jangan masukkan email atau kata sandi pribadi di demo.
+Tanpa konfigurasi Supabase, APK tetap di layar masuk dan isian dinonaktifkan. Jangan mengganti APK GPS lokal di HP utama jika masih memerlukan akses ke rekamannya. Data lama tidak dihapus atau dipindahkan. Gunakan emulator terpisah untuk pengujian. Demo interaktif dengan data sintetis tersedia melalui [pratinjau lokal](../ios-preview/README.md). Jangan masukkan email atau kata sandi pribadi di demo.
 
 Setelah login berhasil, email dan penanda proyek disimpan di sesi terenkripsi yang sama. Garasi dapat dibuka kembali tanpa internet di perangkat, akun, dan proyek tersebut. Sesi lama tanpa penanda memerlukan satu kali login ulang. Logout mengunci data dan mempertahankan antrean lokal. Saat offline, aplikasi belum dapat mengetahui pencabutan akun. Penolakan sesi atau akun nonaktif saat memperbarui garasi mengharuskan login ulang. Tombol untuk menghentikan rekaman tersedia bila aplikasi dibuka kembali saat perjalanan aktif.
 
@@ -12,9 +12,9 @@ Setelah login berhasil, email dan penanda proyek disimpan di sesi terenkripsi ya
 3. Ketika berhenti di tempat terbuka pilih Mulai perjalanan dan berikan izin lokasi presisi. Kunci layar saat berkendara dan hentikan hanya saat sudah berhenti aman.
 4. Periksa ringkasan di Riwayat dan status sinkronisasi. Rekaman yang terputus dapat membutuhkan peninjauan.
 
-Ekstrak ZIP ke folder pendek dan buka folder **Strive** di Android Studio. Gunakan Gradle Wrapper 9.8.0, JDK lengkap dengan jlink, SDK Android 37 dan Build Tools 36.0.0. Pilih modul **app** dan varian **debug**. Hubungkan HP Android 8 atau lebih baru dengan Debugging USB atau pilih emulator, lalu tekan Run. Gunakan GPS fisik untuk uji lapangan. Mode akun memerlukan Google Play Services. Matikan Debugging USB setelah selesai.
+Dari repositori, buka folder **android** di Android Studio. Gunakan Gradle Wrapper 9.8.0, JDK lengkap dengan jlink, SDK Android 37 dan Build Tools 36.0.0. Pilih modul **app** dan varian **debug**. Hubungkan HP Android 8 atau lebih baru dengan Debugging USB atau pilih emulator, lalu tekan Run. Gunakan GPS fisik untuk uji lapangan. Mode akun memerlukan Google Play Services. Matikan Debugging USB setelah selesai.
 
-## Mengaktifkan akun nanti
+## Mengaktifkan akun di lingkungan uji
 
 1. Gunakan proyek uji milik tim. Proyek harus sudah memiliki migrasi, role runtime, Supabase Auth dengan akun uji tertutup, dan Edge Function **api-v1** dari repositori tim. Database PostgreSQL kosong saja belum cukup. Rincian penyiapan server ada di docs/OPERATIONS.md di repositori. Paket ini tidak menjalankan migrasi atau deploy.
 2. Ambil Project URL dan Publishable key dari pengaturan Supabase. Isi dua properti berikut dalam **%USERPROFILE%\.gradle\gradle.properties** pada komputer pengembang (atau gradle.properties di Gradle User Home jika diubah). Ganti kedua contoh sebelum menyimpan. Jangan menaruhnya di Git.
@@ -26,7 +26,7 @@ laju.supabasePublishableKey=sb_publishable_GANTI_DENGAN_KUNCI_PUBLIK
 
 3. URL hanya berisi alamat proyek. Aplikasi menambahkan /auth/v1 dan /functions/v1/api-v1. Gunakan publishable key baru. Jangan masukkan service_role, kunci sb_secret, kata sandi database, token akun atau URL koneksi PostgreSQL.
 4. Sync Gradle, lalu Run ulang **app/debug**. APK yang sudah dipasang tidak membaca properti komputer secara otomatis. Saat konfigurasi aktif, aplikasi meminta login. Data demo tidak tersedia dalam mode akun. Gunakan emulator berbeda bila berganti proyek.
-5. Untuk build dari PowerShell di direktori proyek, jalankan perintah berikut. Build awal perlu koneksi internet untuk dependensi.
+5. Untuk build dari PowerShell di direktori `android/`, jalankan perintah berikut. Build awal perlu koneksi internet untuk dependensi.
 
 ```powershell
 .\gradlew.bat --no-daemon --dependency-verification=strict :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
@@ -77,4 +77,4 @@ Tanggal 15 Desember 2026, klien Strive dan backend tim diuji dengan emulator API
 
 ## Status peninjauan
 
-Pengujian jalan dilaporkan pemilik untuk versi GPS sebelumnya. Verifikasi akun online, perangkat fisik dan baterai masih terbuka untuk revisi ini. Tidak ada push sebelum tinjauan pemilik.
+Pengujian jalan dilaporkan pemilik untuk versi GPS sebelumnya. Verifikasi akun online, perangkat fisik dan baterai masih terbuka untuk revisi ini.

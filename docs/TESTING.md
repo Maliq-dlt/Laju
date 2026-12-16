@@ -3,13 +3,13 @@
 **Versi:** 3.0 · **Dokumen:** 07/10 · **Tanggal:** 14 Desember 2026  
 **Platform:** Android native · **Backend:** Supabase Edge Functions + PostgreSQL  
 **Status:** Rencana pengujian normatif; belum merupakan laporan hasil pengujian aplikasi.  
-**Acuan:** [PRD.md](PRD.md), [ARCHITECTURE.md](ARCHITECTURE.md), [DESIGN.md](DESIGN.md), [TRACKING_ENGINE.md](TRACKING_ENGINE.md), [SECURITY.md](SECURITY.md), [REFERENCES.md](REFERENCES.md).
+**Acuan:** [PRD.md](PRD.md), [ARCHITECTURE.md](ARCHITECTURE.md), [TRACKING_ENGINE.md](TRACKING_ENGINE.md), [SECURITY.md](SECURITY.md), [REFERENCES.md](REFERENCES.md).
 
 > **Prinsip:** build hijau bukan bukti produk siap rilis. LAJU baru dianggap memenuhi spesifikasi setelah integritas data, keamanan, pengalaman offline, ketepatan tracking, aksesibilitas, pemulihan dan kualitas rilis dibuktikan pada lingkungan yang relevan. Tidak ada skor rata-rata yang dapat menutupi kegagalan keamanan atau duplikasi odometer.
 
 ## 0. Kontrak dokumen dan batas bukti
 
-Dokumen ini menjembatani kebutuhan produk dengan prosedur eksekusi QA dan quality gate. PRD memegang definisi kebutuhan F/N/B/SEC/U; ARCHITECTURE memegang kontrak API dan data; TRACKING_ENGINE memegang matematika dan TE; DESIGN memegang UX; SECURITY memegang ST; REFERENCES memegang REF. TESTING tidak mengganti aturan tersebut. Jika terdapat konflik, catat ADR, pemilik keputusan, dampak test, dan perbarui dokumen sumber; jangan mengubah assertion untuk menutupi konflik.
+Dokumen ini menjembatani kebutuhan produk dengan prosedur eksekusi QA dan quality gate. PRD memegang definisi kebutuhan F/N/B/SEC/U; ARCHITECTURE memegang kontrak API dan data; TRACKING_ENGINE memegang matematika dan TE; PRD §10 dan UX01–UX20 mengatur UX; SECURITY memegang ST; REFERENCES memegang REF. TESTING tidak mengganti aturan tersebut. Jika terdapat konflik, catat ADR, pemilik keputusan, dampak test, dan perbarui dokumen sumber; jangan mengubah assertion untuk menutupi konflik.
 
 - U01–U54: acceptance produk; N01–N14: target nonfungsional; TE01–TE35: tracking; ST01–ST42: keamanan; UX01–UX20: UX; REF01–REF24: adopsi sumber. UX19/F15 bersyarat P1. Sebuah eksekusi dapat menjadi bukti beberapa ID jika seluruh assertion terkait benar-benar diuji. Jumlah ID bukan jumlah test case otomatis unik.
 - Seluruh status awal `NOT_RUN`; audit dokumen dan perhitungan statis yang sudah tercatat bukan hasil APK, server atau perangkat. Jangan mengubah status menjadi PASS berdasarkan uraian, mock, atau screenshot saja.
@@ -211,7 +211,7 @@ Ulangi race dengan kedua kemungkinan urutan, minimal 20 pengulangan untuk masing
 
 ## 7. UI/UX, accessibility dan safety
 
-Gunakan DESIGN §7–§12 sebagai acceptance oracle, bukan screenshot referensi aplikasi lain yang harus ditiru piksel demi piksel. Jalankan Compose semantic tests untuk kontrol dan status, screenshot comparison terkontrol untuk visual regression, serta review manual pada perangkat. Screenshot golden adalah baseline milik LAJU setelah review, bukan screenshot Strava/Apple. Font bundling, icon assets, token palette dan motion sesuai DESIGN. Screenshot test tool tambahan opsional setelah kompatibilitas disetujui; jangan menambah dependency berat hanya untuk satu tes.
+Gunakan PRD §10 dan kriteria UX01–UX20 untuk menilai perilaku layar. Jalankan Compose semantic tests untuk kontrol dan status, screenshot comparison terkontrol untuk visual regression, serta review manual pada perangkat. Screenshot golden adalah baseline milik LAJU setelah review, bukan screenshot Strava/Apple. Font bundling, icon assets, token palette dan motion mengikuti implementasi Strive. Screenshot test tool tambahan opsional setelah kompatibilitas disetujui; jangan menambah dependency berat hanya untuk satu tes.
 
 | Layar | Bukti utama |
 |---|---|
@@ -584,7 +584,7 @@ Sumber: `SECURITY.md`. Status awal seluruh kasus: **NOT_RUN**.
 
 ### 14.5 UX — UX01–UX20
 
-Sumber: `DESIGN.md`. Status awal seluruh kasus: **NOT_RUN**.
+Acuan produk di [PRD §10](PRD.md). Status awal seluruh kasus: **NOT_RUN**.
 
 | ID | Skenario | Kriteria penerimaan | Trace |
 |---|---|---|---|

@@ -9,7 +9,7 @@
 
 ## 0. Mission and non-negotiables
 
-LAJU adalah aplikasi Android native untuk merekam perjalanan motor/mobil secara manual, memperbarui estimasi odometer, dan mengingatkan servis berdasarkan kilometer atau waktu. Aplikasi harus berguna saat internet putus. Identitas visualnya **Quiet Performance**: premium, sporty, tenang, aksesibel, tanpa UI generik. Target biaya layanan adalah **Rp0 dalam batas free tier**, bukan jaminan layanan selalu tersedia.
+LAJU adalah aplikasi Android native untuk merekam perjalanan motor/mobil secara manual, memperbarui estimasi odometer, dan mengingatkan servis berdasarkan kilometer atau waktu. Aplikasi harus berguna saat internet putus. Identitas visualnya **Strive**: premium, sporty, tenang, aksesibel, tanpa UI generik. Target biaya layanan adalah **Rp0 dalam batas free tier**, bukan jaminan layanan selalu tersedia.
 
 MUST = wajib; SHOULD = default yang memerlukan alasan bila menyimpang; MAY = pilihan yang tidak memperluas scope. Aturan proyek ini tidak memberikan izin baru terhadap sistem, akun, data, jaringan, atau alat yang tidak diotorisasi.
 
@@ -22,13 +22,13 @@ MUST = wajib; SHOULD = default yang memerlukan alasan bila menyimpang; MAY = pil
 
 ## 1. Read the right source before touching code
 
-`AGENTS.md` routes work; it does not replace product specifications. Resolve requirements by domain, not by the newest filename or a generated summary. The canonical repository layout places all 10/10 V3 specification documents in `docs/`, with cross-document reconciliations recorded in `docs/CONFLICT_RESOLUTION.md` and `docs/adr/`. Legacy V2 files are archived under `docs/archive/` and are non-normative.
+`AGENTS.md` routes work; it does not replace product specifications. Resolve requirements by domain, not by the newest filename or a generated summary. The canonical repository layout places the V3 specification documents in `docs/`, with cross-document reconciliations recorded in `docs/CONFLICT_RESOLUTION.md` and `docs/adr/`. Legacy V2 files are archived under `docs/archive/` and are non-normative.
 
 | Source | Authority | Read when |
 |---|---|---|
 | `PRD.md` | Product scope, F01–F15, B01–B10, U01–U54, N01–N14, GATE-0–5 | Every ticket: scope and affected requirements |
 | `ARCHITECTURE.md` | ADR A01–A18, module boundaries, DB, API, sync and G1–G7 | Every code change: affected boundaries; fully for cross-layer changes |
-| `DESIGN.md` | UI01–UI10, token, typography, motion and UX01–UX20 | Screen, component, text, accessibility, presentation changes |
+| `PRD.md` §10 and `TESTING.md` UX01–UX20 | Strive UI, accessibility and verification | Screen, component, text, accessibility, presentation changes |
 | `TRACKING_ENGINE.md` | `gps-1`, units, reducer, lifecycle, field protocol and TE01–TE35 | GPS, recording, statistics, distance, duration or smoothing |
 | `SECURITY.md` | Identity, trust, storage, backup, quotas, ST01–ST42 and SG0–SG6 | Every change involving data, network, permissions, auth or dependencies; all release work |
 | `REFERENCES.md` | Upstream choice, licenses, approved reuse, G-R01–G-R08 and REF01–REF24 | Before external code, dependency, icon, font or reference adoption |
@@ -124,9 +124,9 @@ Smooth UI independently: presentation EMA or animation cannot feed official spee
 
 ## 7. Premium design rules — reference first, not template first
 
-Read `DESIGN.md` and actual reference record for the relevant UI ID. Before a final screen, observe at least two relevant references and record URL, date, platform, flow/state, features to learn/avoid, proposed token/layout choices, and review status in `docs/design/references/UIxx.md`. Use existing records rather than duplicate them. References: Apple Fitness/HIG for hierarchy, Strava/OpenTracks for record/summary, Gentler Streak/Bevel for approachable metrics, Linear for restraint, Vectura/LubeLogger for maintenance, Wanderer for history/map concepts. TweakCN is inspiration for semantic tokens, not Android runtime. If access unavailable, state that; do not invent inspection or screenshot. Do not copy proprietary artwork, branding, icons or full layouts into the APK.
+Use `calm-fluid-ui` and `design-taste-frontend` for visual direction. Check the Strive implementation in `android/app/src/debug/java/id/laju/preview/` and the reference history in `docs/design/references/Strive-Integrasi.md`. Earlier UI01–UI10 notes are historical. Before a final screen, observe at least two relevant references and record URL, date, platform, flow/state, features to learn/avoid, proposed token/layout choices, and review status in `docs/design/references/UIxx.md`. Use existing records rather than duplicate them. References: Apple Fitness/HIG for hierarchy, Strava/OpenTracks for record/summary, Gentler Streak/Bevel for approachable metrics, Linear for restraint, Vectura/LubeLogger for maintenance, Wanderer for history/map concepts. TweakCN is inspiration for semantic tokens, not Android runtime. If access unavailable, state that; do not invent inspection or screenshot. Do not copy proprietary artwork, branding, icons or full layouts into the APK.
 
-Use approved semantic light/dark tokens (Soft Ivory / Soft Charcoal, Burnt Tangerine accent), Manrope headings, Inter body/numerical data, bundled fonts and selected official Phosphor VectorDrawable icons. Consult full DESIGN token table, do not approximate colors from this summary. Use one design system. Dynamic color off by default. No random gradients, neon, glass effects, generic bento overload, unlicensed assets, remote fonts or generated icon sets. Localized Indonesian by default; English follows approved P1. Do not use placeholder English in final Indonesian strings. Keep units, locale-aware numbers and date semantics consistent.
+Use the Strive light/dark palette and motion primitives (`StudioPalette.kt` and `Motion.kt`), bundled Manrope and Inter fonts and official Phosphor VectorDrawable icons. Keep one design system. Dynamic color off by default. No unlicensed assets, remote fonts or generated icon sets. Localized Indonesian by default; English follows approved P1. Do not use placeholder English in final Indonesian strings. Keep units, locale-aware numbers and date semantics consistent.
 
 Use native Compose, stable UI state, lifecycle-aware collection, stable keys, localized strings, predictable insets and proper back navigation. Normal/empty/loading/error/offline/weak GPS/permission/recovery/conflict states must be implemented when applicable. Preserve content during refresh; no flashing full-screen loaders on each GPS callback. Use subtle interruptible motion, no overshoot/bounce by default; obey reduced motion/animation scale, no forced camera rotation or decorative loops. Use tabular numbers and isolate rapidly changing fields. No fake animated telemetry. No animation that delays emergency or essential information.
 
@@ -238,7 +238,7 @@ Be clear about whether code was actually written, commands actually executed and
 
 - New project → ROADMAP R0.1, not mass screen generation.
 - GPS like Strava → TRACKING_ENGINE and approved upstream references.
-- Premium dashboard → DESIGN UI03, actual reference records and PRD F07.
+- Premium dashboard → Strive dashboard, actual reference records and PRD F07.
 - Duplicate distance → reproduce U17/U19/U40 and inspect receipts/outbox; never reset the database to fix it.
 - Offline service → PRD F08/U52, draft only until official commit.
 - APK/API security → SECURITY ST/SG, authorized test target only.
@@ -247,6 +247,6 @@ Be clear about whether code was actually written, commands actually executed and
 
 ## 14. Current blueprint handoff
 
-Document 09/10. All ten V3 documents exist in `docs/` (see `docs/CONFLICT_RESOLUTION.md`). This document establishes no implementation, upstream audit, deployment, benchmark or release; the actual per-ticket status lives in `docs/IMPLEMENTATION_STATUS.md`. Verify docs paths and nested AGENTS files; narrower instructions may refine but not silently contradict product/security/data contracts.
+The V3 specifications live in `docs/` (see `docs/CONFLICT_RESOLUTION.md`). This document establishes no implementation, upstream audit, deployment, benchmark or release; the actual per-ticket status lives in `docs/IMPLEMENTATION_STATUS.md`. Verify docs paths and nested AGENTS files; narrower instructions may refine but not silently contradict product/security/data contracts.
 
 **Final rule:** protect user data, preserve the ledger, keep local features usable offline, report uncertainty.

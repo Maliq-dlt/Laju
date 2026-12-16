@@ -2,7 +2,7 @@
 
 > **Dokumen 06/10 · V3.0 · 14 Desember 2026**  
 > Status: **baseline keputusan reuse; audit implementasi belum lulus**  
-> Pendamping: `PRD.md`, `ARCHITECTURE.md`, `DESIGN.md`, `TRACKING_ENGINE.md`, `SECURITY.md`.  
+> Pendamping: `PRD.md`, `ARCHITECTURE.md`, `TRACKING_ENGINE.md`, `SECURITY.md`.
 > Pemilik keputusan: maintainer LAJU; reviewer: Android, backend, design dan security sesuai domain.
 
 ## 0. Executive decision
@@ -19,7 +19,7 @@ Temuan penting dari verifikasi publik pada tanggal dokumen: dokumentasi Vectura 
 |---|---|---|
 | PRD | Scope, kebutuhan, acceptance criteria | Prioritas rilis, aturan produk |
 | ARCHITECTURE | ADR A01–A18, data/API, deployment | Satu engine, auth, outbox, canonical cloud, batas jaringan |
-| DESIGN | Token, screen states, aksesibilitas, motion | Identitas Quiet Performance, aset dan perilaku UI |
+| PRD §10 | Token, screen states, aksesibilitas, motion | Identitas Strive, aset dan perilaku UI |
 | TRACKING_ENGINE | Algoritma, satuan, filter, lifecycle | Definisi jarak sah, gap, statistik, recovery |
 | SECURITY | Trust boundary, privacy, threat model, gate | Validasi server, role, RLS, secrets, backup, CI permissions |
 | REFERENCES (ini) | Register sumber, provenance, reuse, audit | Tidak memberi izin otomatis untuk memasang library atau mengubah kontrak |
@@ -84,7 +84,7 @@ Hal yang perlu dibuktikan sebelum menerima kandidat:
 | Maintenance | Upstream menawarkan jadwal dan berbagai jenis perawatan | Ambil UI/domain yang sesuai; aturan satu siklus aktif dan km/waktu LAJU tetap menjadi otoritas |
 | Network | Retrofit/OkHttp adalah kandidat lama; integrasi WebDAV/LubeLogger terdokumentasi | Audit aktual. Ktor/OkHttp final untuk kebutuhan jaringan yang sama; tidak ada uploader eksternal aktif |
 | Penyimpanan | Pola Room/SQLite relevan | Review schema, constraint, export migration, account isolation dan backup; jangan mengimpor data upstream milik orang lain |
-| UI | Compose cocok secara teknis | Ganti identitas merek dan terapkan DESIGN; jangan menyalin layout tanpa review |
+| UI | Compose cocok secara teknis | Ganti identitas merek dan ikuti PRD §10; jangan menyalin layout tanpa review |
 | Fitur ekstra | Fuel/EV, VIN, OBD2, recall, attachment, widget dan lainnya | Keluarkan dari MVP jika tidak ada di PRD, beserta permission, dependency, jaringan dan background job terkait |
 | Security | Klaim privacy-first bukan hasil audit independen | Manifest, release build, secret handling, logging, endpoint, import dan outbound traffic harus diuji |
 
@@ -137,7 +137,7 @@ Matriks ini bersifat preskriptif bagi coding agent. Tidak semua modul memerlukan
 | Modul LAJU | Kandidat / rujukan | Strategi | Bukti sebelum merge |
 |---|---|---|---|
 | app shell, navigation | OSS01 atau OSS02; OSS03 | Adaptasi satu base; satu navigation stack | Build, back stack, process recreation, state restoration |
-| design system | DESIGN; Compose Samples, Phosphor, font resmi | Bangun komponen/token LAJU sendiri | Light/dark, text scale, semantics, reduced motion |
+| design system | Strive, Compose Samples, Phosphor, font resmi | Bangun komponen/token LAJU sendiri | Light/dark, text scale, semantics, reduced motion |
 | vehicle/garage | OSS01 | Reuse model/UI selektif | Multi-vehicle, owner isolation, input constraints |
 | maintenance | OSS01, OSS07 | Adaptasi dengan aturan domain LAJU | km/time, early/late service, cycle uniqueness |
 | location adapter | Android platform; OSS04/OSS05 | Default adapter native; reuse hanya jika spike menang | Screen lock, one subscription, permission, offline, process death |
@@ -147,7 +147,7 @@ Matriks ini bersifat preskriptif bagi coding agent. Tidak semua modul memerlukan
 | local notifications | Android APIs; OSS01 | Adaptasi state/worker; satu reminder per LAJU cycle | Pending/local, official, read/close, no duplicates |
 | auth/cloud | Supabase docs | Implementasi baru, auth-only client, Edge + DB terbatas | JWT, RLS, account A/B, TLS, pool rollback |
 | backup/recovery | SECURITY; OSS01 sebagai konteks | Format LAJU versioned, encrypted, merge; tidak reuse ZIP insecure | Wrong passphrase, corrupted file, rollback, no token export |
-| stats chart | DESIGN, Vico (opsional P1) | Pakai agregat domain yang sah | Data equivalence, accessibility, jank |
+| stats chart | Strive, Vico (opsional P1) | Pakai agregat domain yang sah | Data equivalence, accessibility, jank |
 | map/rute | MapLibre (opsional P2); OSS10 | Hanya setelah persetujuan retensi dan tile source | License, offline behavior, privacy, biaya |
 | observability/security | Android tools, SECURITY, OWASP | Lokal minimal, tidak telemetry baru | No secret/raw coordinates, authorized tests, retention |
 
@@ -180,7 +180,7 @@ Kotlin/AndroidX dan berbagai library di atas umumnya menggunakan lisensi permisi
 
 ## 5. Design reference register — reference first, bukan template first
 
-Arah visual yang mengikat adalah DESIGN.md: Quiet Performance, Soft Ivory/Soft Charcoal, Burnt Tangerine, Manrope + Inter, Phosphor. Semua keputusan visual harus berangkat dari referensi layar yang relevan dan diuji pada data/state LAJU sendiri. Tautan visual berikut merupakan katalog referensi yang sudah disepakati, bukan klaim screenshot baru telah dikumpulkan.
+Arah Strive dijelaskan di [PRD §10](PRD.md) dan [catatan integrasi](design/references/Strive-Integrasi.md). Semua keputusan visual harus berangkat dari referensi layar yang relevan dan diuji pada data/state LAJU sendiri. Tautan visual berikut merupakan katalog referensi yang sudah disepakati, bukan klaim screenshot baru telah dikumpulkan.
 
 | ID | Referensi | Prinsip yang digunakan | Batas penggunaan |
 |---|---|---|---|
@@ -192,7 +192,7 @@ Arah visual yang mengikat adalah DESIGN.md: Quiet Performance, Soft Ivory/Soft C
 | UX06 | [TweakCN](https://tweakcn.com/) / [source](https://github.com/jnsahaj/tweakcn) | Eksplorasi Modern Minimal, Tangerine, Elegant Luxury | Sumber inspirasi token; bukan React, Tailwind, shadcn atau CSS runtime Android |
 | UX07 | [Mobbin](https://mobbin.com/), [Refero](https://refero.design/), [Page Flows](https://pageflows.com/) | Pembanding flow dan visual nyata | Gunakan akses publik/gratis, tanpa paywall bypass atau scraping yang dilarang |
 | UX08 | OSS01/OSS04/OSS10 | Garasi, detail perjalanan, daftar histori | Perhatikan lisensi kode/aset; jangan campur design system |
-| UX09 | [Phosphor](https://phosphoricons.com/) | Ikon Regular/Fill/Duotone sesuai DESIGN | Aset asli yang dipin, bukan ikon hasil generate sembarang |
+| UX09 | [Phosphor](https://phosphoricons.com/) | Ikon Regular/Fill/Duotone sesuai kebutuhan Strive | Aset asli yang dipin, bukan ikon hasil generate sembarang |
 
 ### 5.1 Referensi per layar
 
@@ -207,11 +207,11 @@ Arah visual yang mengikat adalah DESIGN.md: Quiet Performance, Soft Ivory/Soft C
 | Riwayat dan detail | Strava | Wanderer | Filter kendaraan, histori stabil, tanpa peta wajib |
 | Pengaturan, backup | Apple HIG | Android samples | Theme, privasi, recovery, clear states |
 
-Ikuti pemetaan UI01–UI10 di DESIGN.md jika nama flow berbeda. Sebelum mengimplementasikan layar final, buat record `docs/design/references/UIxx.md` dengan minimal dua referensi yang benar-benar diamati, platform, tanggal, state, elemen yang dipelajari, elemen yang ditolak, keputusan token/layout dan hasil review. Screenshot hanya untuk internal jika diizinkan; jangan menyertakan aset pihak ketiga dalam APK atau repo distribusi.
+Catatan UI01–UI10 sebelumnya disimpan sebagai riwayat. Sebelum mengimplementasikan layar final, buat record `docs/design/references/UIxx.md` dengan minimal dua referensi yang benar-benar diamati, platform, tanggal, state, elemen yang dipelajari, elemen yang ditolak, keputusan token/layout dan hasil review. Screenshot hanya untuk internal jika diizinkan; jangan menyertakan aset pihak ketiga dalam APK atau repo distribusi.
 
 ### 5.2 Import token TweakCN secara benar
 
-Gunakan palet DESIGN sebagai baseline. Bila mengusulkan perubahan, simpan URL tema yang benar-benar dibuka, nama preset, tanggal, nilai token, ruang warna, metode konversi sRGB, pasangan kontras dan alasan perubahan. Konversi OKLCH/HSL ke sRGB menggunakan tooling yang dapat direproduksi; periksa gamut clipping. Jangan menyamakan angka OKLCH dengan nilai RGB. Petakan `background`, `card`, `foreground`, `muted`, `primary`, `onPrimary`, `border` ke semantic tokens LAJU; periksa warna error/warning/success secara terpisah. Uji kontras 4.5:1 untuk teks biasa, 3:1 untuk teks besar yang memenuhi kriteria dan komponen yang membutuhkan kontras non-teks. Tema terang dan gelap memerlukan audit masing-masing.
+Gunakan palet Strive di `StudioPalette.kt`. Bila mengusulkan perubahan, simpan URL tema yang benar-benar dibuka, nama preset, tanggal, nilai token, ruang warna, metode konversi sRGB, pasangan kontras dan alasan perubahan. Konversi OKLCH/HSL ke sRGB menggunakan tooling yang dapat direproduksi; periksa gamut clipping. Jangan menyamakan angka OKLCH dengan nilai RGB. Petakan `background`, `card`, `foreground`, `muted`, `primary`, `onPrimary`, `border` ke semantic tokens LAJU; periksa warna error/warning/success secara terpisah. Uji kontras 4.5:1 untuk teks biasa, 3:1 untuk teks besar yang memenuhi kriteria dan komponen yang membutuhkan kontras non-teks. Tema terang dan gelap memerlukan audit masing-masing.
 
 Jangan mengganti palet karena satu screenshot menarik. Hindari multiple accents, neon, gradient dekoratif, bouncing dan font remote. UI tidak bergantung pada akses TweakCN ketika runtime. Semua aset final perlu diperiksa lisensi dan dikemas lokal.
 
@@ -339,7 +339,7 @@ Sesuaikan nama task dengan variant aktual, jangan menonaktifkan lint/test untuk 
 | Raw route vs summary | Jangan kirim koordinat mentah; fitur peta P2 butuh persetujuan data retention |
 | Multi-maintenance upstream vs scope | Penuhi PRD satu jadwal/siklus aktif pada baseline; ekspansi komponen hanya bila diprioritaskan |
 | Compose Unstyled vs Material primitives | Satu implementasi per komponen; semantic tokens dan accessibility tetap LAJU |
-| Dynamic Color vs signature | Palet LAJU default, dynamic color tidak aktif default sesuai DESIGN |
+| Dynamic Color vs signature | Palet Strive, dynamic color tidak aktif secara default |
 | Icon package vs aset terpilih | Satu keluarga Phosphor; bundle hanya aset yang dibutuhkan, dokumentasikan pengecualian |
 | Chart smoothing vs math | Chart dan animasi hanya presentation; tidak mengubah jarak, speed max atau odometer resmi |
 | Deno vs Node/Rust | Edge runtime yang dipilih; Node tooling boleh bila perlu, tidak ada backend kedua |

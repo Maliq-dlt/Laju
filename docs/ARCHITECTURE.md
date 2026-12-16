@@ -10,7 +10,7 @@
 
 ## 0. Kontrak dokumen
 
-Dokumen ini menetapkan keputusan arsitektur, batas modul, protokol data, transaksi, dan strategi integrasi. Ia menggantikan pilihan backend Rust pada PRD V2 sesuai keputusan V3. `PRD.md` tetap menjadi sumber kebenaran atas F01–F15, B01–B10, U01–U54 dan batas MVP. Algoritma lokasi mendetail masuk `TRACKING_ENGINE.md`, visual masuk `DESIGN.md`, prosedur kriptografi dan hardening masuk `SECURITY.md`. Jangan menyatakan fitur selesai hanya karena spesifikasi ini tersedia.
+Dokumen ini menetapkan keputusan arsitektur, batas modul, protokol data, transaksi, dan strategi integrasi. Ia menggantikan pilihan backend Rust pada PRD V2 sesuai keputusan V3. `PRD.md` tetap menjadi sumber kebenaran atas F01–F15, B01–B10, U01–U54 dan batas MVP. Algoritma lokasi mendetail masuk `TRACKING_ENGINE.md`, penyajian mengikuti `PRD.md` §10, prosedur kriptografi dan hardening masuk `SECURITY.md`. Jangan menyatakan fitur selesai hanya karena spesifikasi ini tersedia.
 
 **MUST** = wajib; **SHOULD** = default dengan justifikasi jika menyimpang; **MAY** = opsional; **TBD** = wajib memperoleh bukti sebelum release gate terkait. Contoh SQL, Kotlin dan JSON adalah rancangan kontrak, bukan kode produksi yang sudah dites. Versi dependency ditentukan oleh hasil build; tidak ada instruksi memakai alpha atau melakukan upgrade massal.
 
@@ -160,7 +160,7 @@ LAJU/
     schemas/
     fixtures/                    # shared input/expected-output, no personal data
   docs/
-    adr/ PRD.md ARCHITECTURE.md DESIGN.md TRACKING_ENGINE.md SECURITY.md
+    adr/ PRD.md ARCHITECTURE.md TRACKING_ENGINE.md SECURITY.md
     REFERENCES.md TESTING.md ROADMAP.md OPERATIONS.md
   .github/workflows/
   AGENTS.md README.md LICENSE NOTICE THIRD_PARTY_NOTICES.md
@@ -523,4 +523,4 @@ Required implementation artifacts: version catalog and dependency locks; migrati
 - OWASP MASVS: https://mas.owasp.org/MASVS/
 - OWASP API Security: https://owasp.org/API-Security/
 
-The referenced upstream repositories and library versions are candidates until commit, license, build and integration verification. The database and API examples are specifications, not deployed migrations or executed tests. Supabase runtime/pool compatibility, quotas, physical GPS accuracy, supported OS and actual APK resilience remain release gates. No production credential or service has been provisioned by this document. `DESIGN.md` is the next companion; subsequent documents refine their own domains without silently overriding PRD or these ADRs.
+The referenced upstream repositories and library versions are candidates until commit, license, build and integration verification. The database and API examples are specifications, not deployed migrations or executed tests. Supabase runtime/pool compatibility, quotas, physical GPS accuracy, supported OS and actual APK resilience remain release gates. No production credential or service has been provisioned by this document. Companion documents refine their own domains without silently overriding PRD or these ADRs.

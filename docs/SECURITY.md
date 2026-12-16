@@ -10,7 +10,7 @@
 
 ## 0. Kontrak dokumen
 
-Baca bersama [PRD.md](PRD.md), [ARCHITECTURE.md](ARCHITECTURE.md), [DESIGN.md](DESIGN.md), dan [TRACKING_ENGINE.md](TRACKING_ENGINE.md). Dokumen ini mengoperasionalkan SEC01–SEC12 dan N08/N13/N14 pada PRD. Tidak mengganti stack, format API, scope produk, rumus GPS atau keputusan desain. Jika detail baru memerlukan kolom, route, role atau dependency tambahan, tulis ADR dan migrasi, perbarui kontrak OpenAPI, kemudian uji lintas lapisan. Jangan menambahkan field secara sepihak.
+Baca bersama [PRD.md](PRD.md), [ARCHITECTURE.md](ARCHITECTURE.md), dan [TRACKING_ENGINE.md](TRACKING_ENGINE.md). Dokumen ini mengoperasionalkan SEC01–SEC12 dan N08/N13/N14 pada PRD. Tidak mengganti stack, format API, scope produk, rumus GPS atau keputusan desain. Jika detail baru memerlukan kolom, route, role atau dependency tambahan, tulis ADR dan migrasi, perbarui kontrak OpenAPI, kemudian uji lintas lapisan. Jangan menambahkan field secara sepihak.
 
 Kata **WAJIB** berarti release gate; **BASELINE** berarti nilai awal yang dapat diubah berdasarkan uji; **OPSIONAL** berarti tidak diperlukan untuk MVP. Semua hasil pengujian di dokumen ini berstatus NOT RUN. Tidak ada klaim sertifikasi, jaminan keamanan absolut, atau hasil penetration test aktual. Pengujian dilakukan hanya pada perangkat, akun, server lokal dan lingkungan yang secara eksplisit diotorisasi. Jangan menguji layanan pihak ketiga atau melakukan flood terhadap free tier produksi.
 
@@ -564,7 +564,7 @@ Keputusan tambahan yang dibuat dalam dokumen: token 30 menit, session existence 
 
 ## 15. Referensi teknis
 
-Sumber internal: PRD §7.1, §7.8, §9, §12–17; ARCHITECTURE ADR A03–A16/A18, §2, §7–11; DESIGN UI01/UI10 dan §13; TRACKING_ENGINE §9, §10.3, §15.1. Rujukan eksternal untuk verifikasi konsep dan kontrak platform (dokumentasi Supabase Auth/JWT/Edge, Android security config, OWASP MASVS/API diperiksa pada penyusunan; link tambahan merupakan rujukan implementer yang harus divalidasi terhadap versi aktual):
+Sumber internal: PRD §7.1, §7.8, §9, §12–17; ARCHITECTURE ADR A03–A16/A18, §2, §7–11; TRACKING_ENGINE §9, §10.3, §15.1. Rujukan eksternal untuk verifikasi konsep dan kontrak platform (dokumentasi Supabase Auth/JWT/Edge, Android security config, OWASP MASVS/API diperiksa pada penyusunan; link tambahan merupakan rujukan implementer yang harus divalidasi terhadap versi aktual):
 
 - [OWASP MASVS](https://mas.owasp.org/MASVS/) · [MASTG](https://mas.owasp.org/MASTG/) · [OWASP API Security Top 10 2023](https://api-security.owasp.org/editions/2023/en/0x11-t10/)
 - [Supabase JWT signing keys](https://supabase.com/docs/guides/auth/signing-keys) · [JWT claims](https://supabase.com/docs/guides/auth/jwt-fields) · [Securing Edge Functions](https://supabase.com/docs/guides/functions/auth) · [User sessions](https://supabase.com/docs/guides/auth/sessions) · [User management](https://supabase.com/docs/guides/auth/managing-user-data)

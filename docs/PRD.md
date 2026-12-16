@@ -21,7 +21,7 @@ PRD ini adalah sumber kebenaran untuk kebutuhan produk, aturan bisnis, lingkup r
 | Dokumen lanjutan | Tanggung jawab |
 |---|---|
 | `ARCHITECTURE.md` | ADR, struktur modul, pemilihan codebase, model data, kontrak API, sinkronisasi dan kompatibilitas stack |
-| `DESIGN.md` | Referensi per layar, token warna, tipografi, ikon, motion, aksesibilitas dan state visual |
+| [Referensi Strive](design/references/Strive-Integrasi.md) | Riwayat integrasi visual Android dan pratinjau iOS |
 | `TRACKING_ENGINE.md` | Algoritma GPS, satuan, filter, statistik, sampling, checkpoint dan benchmark akurasi |
 | `SECURITY.md` | Threat model, trust boundary, autentikasi, otorisasi, anti-abuse, proteksi APK dan supply chain |
 | `REFERENCES.md` | Repository, versi/commit, lisensi, audit serta strategi reuse |
@@ -47,7 +47,7 @@ Seluruh dokumen pendamping di atas tersedia di `docs/` (lihat [CONFLICT_RESOLUTI
 | Backend | Uji Rust/Axum dengan fallback TypeScript/Ktor | Supabase Edge Functions + TypeScript (runtime Edge/Deno), tanpa backend Rust atau Node.js mandiri pada MVP |
 | Offline | Estimasi resmi dan pengingat menunggu server | Estimasi perangkat dan pengingat sementara tersedia offline; server tetap mengesahkan data cloud |
 | Servis | Satu jadwal umum berbasis jarak | Satu jadwal umum berbasis jarak, waktu, atau keduanya; mana yang tercapai dahulu |
-| UI | Material 3 dengan referensi visual menyusul | Quiet Performance: custom Android-native design system, referensi aplikasi premium, light/dark, motion terkendali |
+| UI | Material 3 dengan referensi visual menyusul | Strive di Android native, tema terang dan gelap, gerakan terkendali |
 | Keamanan | JWT, RLS, peran DB, Keystore, transaksi atomik | Pertahankan prinsip tersebut dan tambah registrasi privat, proteksi abuse, release hardening, audit dependensi dan pemisahan akses AI |
 | Codebase | Ketersediaan kode awal belum jelas | Vectura Garage kandidat fondasi; starter resmi Android fallback jika audit gagal |
 | Pemulihan | Checkpoint, antrean dan retry | Tambah kepemilikan data, ekspor/impor, backup terenkripsi, pemulihan akun dan kegagalan layanan gratis |
@@ -465,23 +465,24 @@ Empat tujuan navigasi utama: Beranda, Garasi, Riwayat, Pengaturan. Rekam adalah 
 | UI09 | Riwayat/detail | Filter kendaraan, perjalanan, servis, koreksi | Kosong, parsial, tidak tersinkron, pagination |
 | UI10 | Pengaturan | Akun, tema, bahasa, izin, privasi, backup, hapus data | Logout dengan pending, restore gagal, server tidak tersedia |
 
-### 10.2 Arah desain: Quiet Performance
+### 10.2 Arah visual Strive
 
 Premium, sporty, presisi, hangat dan playful secukupnya. Terinspirasi prinsip Apple, bukan meniru visual iOS secara literal atau memakai aset Apple tanpa lisensi. Aplikasi tetap Android-native dan menghormati pola sistem Android.
 
 Referensi resmi: [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/), [Strava](https://www.strava.com/), [Gentler Streak](https://gentlerstreak.com/), [Linear](https://linear.app/), [Bevel](https://www.bevel.health/). [TweakCN](https://tweakcn.com/) digunakan untuk eksplorasi palet; Mobbin, Refero dan Page Flows boleh dipakai sesuai akses gratis. Referensi tidak berarti menyalin antarmuka atau mengambil aset berhak cipta.
 
-| Elemen | Arah baseline (detail di DESIGN.md) |
+Gunakan `calm-fluid-ui` dan `design-taste-frontend` untuk meninjau arah visual Strive. Prioritaskan foto kendaraan besar, angka yang mudah dibaca dan navigasi bawah transparan dengan kontras yang cukup.
+
+| Elemen | Acuan Strive |
 |---|---|
-| Light mode | Soft ivory, latar usulan #F5F3EE; teks #212522; aksen #B84320 |
-| Dark mode | Soft charcoal, latar usulan #191B1D; teks #EDEEE9; aksen #FF9B76 |
+| Tema terang dan gelap | [StudioPalette.kt](../android/app/src/debug/java/id/laju/preview/StudioPalette.kt) |
 | Tipografi | Manrope untuk heading, Inter untuk isi/angka tabular; font lokal |
 | Ikon | Phosphor resmi, Regular/Fill konsisten; tidak mencampur keluarga ikon tanpa alasan |
 | Komponen | Compose custom design system; Material 3 sebagai fondasi bila sesuai; Compose Unstyled opsional per kebutuhan |
 | Motion | Transisi singkat, interruptible, tanpa overshoot/bounce default; reduced motion |
 | Layout | Hierarki data, ruang napas, bukan kumpulan kartu generik, gradien/neon/glow berlebihan |
 
-Palet adalah proposal visual, belum desain final. Semua pasangan warna, komponen state dan ukuran teks perlu diuji. Jangan menggunakan warna sebagai satu-satunya indikator status. Kontrol sentuh minimum 48 dp; target kontras teks biasa 4,5:1 dan teks besar 3:1, sesuai kategori aksesibilitas. Uji layar 360 dp, text scale 200%, TalkBack, dark/light/system dan pengaturan motion.
+Semua pasangan warna, komponen state dan ukuran teks perlu diuji. Jangan menggunakan warna sebagai satu-satunya indikator status. Kontrol sentuh minimum 48 dp; target kontras teks biasa 4,5:1 dan teks besar 3:1, sesuai kategori aksesibilitas. Uji layar 360 dp, text scale 200%, TalkBack, dark/light/system dan pengaturan motion.
 
 ### 10.3 Interaksi saat berkendara
 
@@ -715,7 +716,7 @@ Skenario empat menit dari V2 tetap menjadi basis: motor 998 km dan mobil pemband
 | D04 | Satu sumber aktif, manual start/stop, ringkasan cloud tanpa rute | Baseline V3 |
 | D05 | Jadwal umum jarak/waktu, pencatatan servis offline sebagai draf | Baseline V3; uji konflik dan kalender |
 | D06 | APK privat, registrasi tertutup, minSdk 26 kandidat | Validasi distribusi, perangkat dan build matrix |
-| D07 | Quiet Performance, TweakCN, Phosphor, Inter/Manrope | Arah disepakati; layout/token final di DESIGN.md setelah review referensi |
+| D07 | Strive, Phosphor, Inter/Manrope | Lihat §10.2 dan uji UX01–UX20 di `TESTING.md` |
 | D08 | Batas filter dan threshold kualitas V2 | Hipotesis, validasi lapangan; jangan nyatakan final sebelum TRACKING_ENGINE.md |
 | D09 | Auth recovery, retensi log/backup, sumber rate-limit | TBD di SECURITY.md dan OPERATIONS.md |
 | D10 | Kapasitas tim, rencana 20 hari dan rilis | TBD di ROADMAP.md; V3 tidak menjanjikan 4 minggu |

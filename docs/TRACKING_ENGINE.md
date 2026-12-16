@@ -4,14 +4,14 @@
 **Versi:** 3.0 · 14 Desember 2026  
 **Status:** spesifikasi implementasi; parameter awal belum tervalidasi lapangan  
 **Target:** Android native, motor dan mobil, tracking manual, offline-first, Rp0  
-**Dependensi dokumen:** `PRD.md`, `ARCHITECTURE.md`, `DESIGN.md`  
+**Dependensi dokumen:** `PRD.md`, `ARCHITECTURE.md`
 **Pemilik teknis:** Android / Tracking / QA
 
 ---
 
 ## 0. Kontrak dan ruang lingkup
 
-Dokumen ini menjabarkan F03–F06, F07–F09 dan aturan B01–B10 dalam PRD V3. Ia mengatur pengambilan posisi, estimasi jarak, waktu monoton, pemeriksaan mutu, pemulihan sesi, statistik, pembatasan server, integrasi UI dan bukti akurasi. `PRD.md` memiliki otoritas atas perilaku produk; `ARCHITECTURE.md` atas identitas, transaksi, skema dan kontrak HTTP; `DESIGN.md` atas penyajian. Bila ada perubahan kontrak, buat ADR dan update dokumen terkait sebelum mengubah kode. Tidak ada algoritma baru yang boleh diam-diam mengubah definisi bisnis.
+Dokumen ini menjabarkan F03–F06, F07–F09 dan aturan B01–B10 dalam PRD V3. Ia mengatur pengambilan posisi, estimasi jarak, waktu monoton, pemeriksaan mutu, pemulihan sesi, statistik, pembatasan server, integrasi UI dan bukti akurasi. `PRD.md` memiliki otoritas atas perilaku produk; `ARCHITECTURE.md` atas identitas, transaksi, skema dan kontrak HTTP; PRD §10 atas penyajian. Bila ada perubahan kontrak, buat ADR dan update dokumen terkait sebelum mengubah kode. Tidak ada algoritma baru yang boleh diam-diam mengubah definisi bisnis.
 
 Istilah **WAJIB** berarti persyaratan implementasi; **BASELINE** berarti nilai awal yang dipilih untuk prototipe dan pengujian, bukan angka universal; **EKSPERIMEN** berarti tidak aktif di rilis sebelum ada bukti perbaikan. Nilai baru di dokumen ini, terutama batas API dan filter, harus diterapkan secara konsisten pada schema, test fixture dan engine, lalu ditinjau melalui gate GATE-2/GATE-3 PRD.
 
@@ -339,7 +339,7 @@ Optimasi lain: lepaskan provider segera setelah stop; hindari wake lock manual p
 
 ## 8. Smoothness dan UI contract
 
-`DESIGN.md` menjadi acuan visual. Tracking menghasilkan satu snapshot dengan jarak, elapsed anchor, GPS health, speed, freshness, quality hint, session ID dan lifecycle state. Data state dan event navigasi dipisahkan agar collector baru tidak memulai sesi atau membunyikan notifikasi lagi.
+Tracking menghasilkan satu snapshot dengan jarak, elapsed anchor, GPS health, speed, freshness, quality hint, session ID dan lifecycle state. Data state dan event navigasi dipisahkan agar collector baru tidak memulai sesi atau membunyikan notifikasi lagi.
 
 | Field UI | Perilaku |
 |---|---|
@@ -359,7 +359,7 @@ Default: angka speed valid ditampilkan langsung, tanpa animasi angka yang menund
 `alpha = 1 - exp(-deltaT / tau)`  
 `display_t = display_prev + alpha * (speed_t - display_prev)`.
 
-Untuk deltaT 1 s, alpha 0,3 → tau ≈ 2,8037 s; respons 90% kira-kira 2,303 tau ≈ 6,46 s. Ini terlalu lambat untuk dijadikan default live speed. Jika ingin smoothing, evaluasi tau lebih pendek dan ukur lag selain N03; jangan gunakan EMA untuk nilai stale, gap, perubahan status, peak atau average. Reset display filter pada sesi baru, loss, invalid dan reseed. Animasi metrik kecil maksimal 150 ms sesuai DESIGN bila tidak menghambat pembacaan dan reduced motion mengizinkan. Kecepatan ponsel bukan speedometer keselamatan; operasi UI hanya setelah berhenti aman.
+Untuk deltaT 1 s, alpha 0,3 → tau ≈ 2,8037 s; respons 90% kira-kira 2,303 tau ≈ 6,46 s. Ini terlalu lambat untuk dijadikan default live speed. Jika ingin smoothing, evaluasi tau lebih pendek dan ukur lag selain N03; jangan gunakan EMA untuk nilai stale, gap, perubahan status, peak atau average. Reset display filter pada sesi baru, loss, invalid dan reseed. Animasi metrik kecil maksimal 150 ms bila tidak menghambat pembacaan dan reduced motion mengizinkan. Kecepatan ponsel bukan speedometer keselamatan; operasi UI hanya setelah berhenti aman.
 
 ## 9. Persistensi, recovery dan privacy
 
@@ -616,7 +616,7 @@ Baseline memilih adapter platform dan pure Kotlin; tidak perlu memasang semua re
 1. Buat interface dan fixture numerik; implementasikan reducer tanpa Android dependency. Lulus TE01–TE18 dan properti matematika terlebih dahulu.
 2. Integrasikan FLP adapter, permission, single service dan generation/cutoff; uji emulator dan perangkat fisik untuk TE19–TE24, TE29–TE30.
 3. Tambahkan checkpoint dan finalization transaksi Room; validasi crash, disk failure, review dan duplicate stop. Tidak perlu cloud untuk membuktikan bagian ini.
-4. Hubungkan UI menurut DESIGN; verify state lifecycle, freshness, reduced motion, callback-to-frame. Nilai resmi tetap sama dengan payload.
+4. Hubungkan UI Strive dan periksa state lifecycle, freshness, reduced motion, callback-to-frame. Nilai resmi tetap sama dengan payload.
 5. Hubungkan outbox, API dan server constraints dari ARCHITECTURE; jalankan TE25–TE28, TE34 dan integration tests lintas akun. Pastikan payload sama, uppercase enum, anchor ID, cycle ID nullable sesuai kontrak.
 6. Uji motor/mobil, drift, baterai dan lock screen sesuai §13; tune hanya dengan evidence; audit keamanan dan privacy; bekukan filter version untuk rilis.
 
@@ -635,7 +635,7 @@ Baseline memilih adapter platform dan pure Kotlin; tidak perlu memasang semua re
 
 ## 16. Referensi teknis dan status keputusan
 
-Sumber internal: PRD V3 §6.1, §7.3–7.6, §8, §9.2, §14–16; ARCHITECTURE V3 §5.1–6.3, §7–9; DESIGN V3 UI04–UI06, §9.1; PRD V2 bagian konfigurasi GPS, filter dan recovery. Definisi state, rounding meter, scope MVP, reminder offline dan larangan raw route mengikuti sumber internal tersebut. Detail classifier, speed accuracy gate, max session dan threshold server adalah pilihan implementasi awal yang ditetapkan dalam dokumen ini; bukan angka baku industri atau hasil pengukuran.
+Sumber internal: PRD V3 §6.1, §7.3–7.6, §8, §9.2, §14–16; ARCHITECTURE V3 §5.1–6.3, §7–9; PRD V2 bagian konfigurasi GPS, filter dan recovery. Definisi state, rounding meter, scope MVP, reminder offline dan larangan raw route mengikuti sumber internal tersebut. Detail classifier, speed accuracy gate, max session dan threshold server adalah pilihan implementasi awal yang ditetapkan dalam dokumen ini; bukan angka baku industri atau hasil pengukuran.
 
 Referensi resmi untuk kontrak API Android (diperiksa saat penyusunan):
 

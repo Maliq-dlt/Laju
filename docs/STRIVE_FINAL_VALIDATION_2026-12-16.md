@@ -1,5 +1,7 @@
 # Strive · Validasi akhir UI, autentikasi, dan pratinjau
 
+> Catatan historis dari [PR #1](https://github.com/Maliq-dlt/Laju/pull/1). Lihat [status implementasi](IMPLEMENTATION_STATUS.md) untuk hasil setelah integrasi.
+
 Tanggal validasi: 16 Desember 2026
 Branch kerja: `Juan/Strive`
 Ruang lingkup: klien Android debug, pratinjau Safari/iOS lokal, dan dokumentasi Sprint 1–4.
@@ -9,7 +11,7 @@ Ruang lingkup: klien Android debug, pratinjau Safari/iOS lokal, dan dokumentasi 
 - Nama produk pada UI adalah **Strive**. Laras dan Runut disatukan sebagai satu aplikasi.
 - Layar pembuka memakai latar hitam, logo dan wordmark putih, tanpa foto kendaraan. Ketukan Play mengisi cincin sampai 100%, lalu membuka aplikasi dari pusat tombol dengan kurva monoton. Reduced motion melewati pembuka tanpa menahan akses.
 - Foto kendaraan tetap aset nyata yang sudah dipilih, yaitu Toyota Innova Zenix dan Yamaha NMAX 155. Tidak ada foto Porsche, foto generatif, atau aset remote.
-- UI dan motion memakai adaptasi hasil UI Claude Code, aset `design test.zip`, dan referensi ScreenBench, Visual Explorer, UI Arc/Kobra, serta 21st Play. Tidak ada kode atau artwork dari situs referensi yang disalin. `DESIGN.md` tidak dijadikan sumber visual.
+- UI dan motion memakai adaptasi hasil UI Claude Code, aset `design test.zip`, dan referensi ScreenBench, Visual Explorer, UI Arc/Kobra, serta 21st Play. Tidak ada kode atau artwork dari situs referensi yang disalin. Tim tidak menggunakan pedoman visual lama.
 - Gerak halaman memakai shared-axis pendek, fade-through, dan perpindahan foto yang mengikuti posisi. Kurva tidak overshoot. Tidak ada blink, bounce dekoratif, rotasi paksa, atau telemetry palsu. Reduced motion didukung di Android dan web.
 - Profil memakai slide vertikal khusus. Motion ini dipisahkan dari flight/zoom foto kendaraan. Detail kendaraan dibuka dari kartu Garasi, notifikasi dari lonceng, dan tombol kembali mempertahankan konteks sebelumnya.
 - Login sebelum Garasi wajib. Email/password yang tidak terdaftar ditolak. Pendaftaran email meminta nama tampilan, email, kata sandi minimal 8 karakter, konfirmasi, dan konfirmasi email pada server. Google memakai PKCE dan deep link `strive://auth/callback`.

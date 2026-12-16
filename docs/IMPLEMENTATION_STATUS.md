@@ -1,20 +1,20 @@
-# LAJU — Implementation Status & Frontend Handoff Checklist
+# Strive · Status implementasi LAJU
 
-**Diperbarui:** 15 Desember 2026 · **Cabang:** `main` (hasil merge `feature/r1-android-data`)
-**Status keseluruhan:** **PROTOTYPE.** Backend cloud (R3) selesai dan teruji lokal, termasuk purge hapus akun. Lapisan backend Android selesai di level kode dan teruji JVM: Room + outbox + reconcile + WorkManager, engine `gps-1` + foreground service, login/vault Keystore, backup `LAJU-BACKUP-1`, perintah cloud, draf servis offline, pengingat jarak/waktu. **Belum ada:** layar final (tugas FE), uji perangkat fisik, deploy hosted. GATE-0 sampai GATE-5 belum lulus.
+**16 Desember 2026 · Prototipe** · [PR #1](https://github.com/Maliq-dlt/Laju/pull/1) dan perbaikan di [b4e1105](https://github.com/Maliq-dlt/Laju/commit/b4e1105).
 
-Legenda: `[x]` selesai dan ada bukti · `[~]` sebagian · `[ ]` belum. Penanda **FE** = tugas tim frontend, **BE** = tugas backend/pemilik.
+Android menjalankan Strive di varian `debug`. Versi iOS menampilkan demo web lokal. [Perbandingan fitur](../README.md) menjelaskan batas setiap platform. Belum ada keputusan rilis untuk GATE-0 sampai GATE-5.
 
-## 1. Bukti verifikasi yang benar-benar dijalankan
+`[x]` berarti implementasi tersedia pada lingkup yang disebut, `[~]` berarti sebagian, `[ ]` berarti belum tersedia. Bukti pengujian dicatat terpisah.
+
+## 1. Hasil verifikasi lokal
 
 | Perintah | Lingkungan | Hasil |
 |---|---|---|
-| `check.ps1` (deno fmt, lint, check, `deno task test`), 15 Des | Docker lokal: PostgreSQL 17, GoTrue, PostgREST (image di-pin digest) | **PASS** — 2 suite, 20 langkah (termasuk purge F13/U50 dan routing prefiks gateway), 0 gagal |
-| `check.ps1 -Android` (`assembleDebug lintDebug testDebugUnitTest`, dependency verification strict), 15 Des | JDK Android Studio, SDK API 37 lokal | **PASS** — 53 unit test JVM (OdometerMath 10, Gps1Reducer 19, Outbox/Payload 6, Reconcile/Pengingat/Draf 4, Backup envelope 6, Backup manifest 5, Session crypto 3), 0 gagal; lint 0 error |
-| `gitleaks git .` | Riwayat git lokal | Tidak ada kebocoran |
-| `gitleaks dir android/app/src`, `gitleaks dir docs`, 15 Des | Working tree | Tidak ada kebocoran |
+| `check.ps1 -Android` · backend | Deno, PostgreSQL 17, GoTrue dan PostgREST dalam Docker lokal | Format, lint dan pemeriksaan tipe lulus. 2 suite, 20 langkah, 0 gagal. |
+| `check.ps1 -Android` · Android | SDK API 37, Gradle 9.8.0, verifikasi dependensi ketat | Build debug berhasil. Laporan JVM memuat 80 tes, 0 gagal dan 0 dilewati. Gradle menggunakan kembali hasil tes saat verifikasi dokumentasi. Lint mencatat 0 error dan 11 peringatan. |
+| `node --test ios-preview/demo-auth.test.cjs` | Node.js | 3 tes lulus untuk pemisahan profil dan alur masuk atau daftar. |
 
-Belum dijalankan: perangkat fisik (termasuk semua uji lifecycle/lapangan `gps-1` dan DAO Room), instrumented test, Supabase hosted, MobSF/ZAP, benchmark.
+Lihat [validasi awal Strive](STRIVE_FINAL_VALIDATION_2026-12-16.md) untuk hasil pada revisi sebelumnya dan [CI backend](https://github.com/Maliq-dlt/Laju/actions/runs/49694200764) untuk perbaikan berikutnya. Verifikasi hosted, perangkat fisik, akurasi GPS, konsumsi daya, build Xcode dan pengujian rilis masih terbuka.
 
 ## 2. Backend Supabase (`supabase/`) — R3
 
@@ -60,55 +60,31 @@ Belum dijalankan: perangkat fisik (termasuk semua uji lifecycle/lapangan `gps-1`
 - [x] Hapus data lokal (F13, SECURITY §11): `SessionManager.wipeLocalData` menghapus DB, token, dan kunci Keystore akun di HP ini saja; ditolak saat merekam; data yang belum terkirim hanya dibuang dengan persetujuan eksplisit; tidak mengklaim data cloud ikut terhapus
 - [x] `core.data.OutboxSync` (R3.5) — `OutboxDrainer` + `OutboxSyncWorker` (WorkManager, unik per akun): klaim dengan lease, 401/403 → tahan antrean, 409/404 → konflik, 400/413/422 → ditolak, 429/5xx/offline → backoff (30 s … 6 j, hormati Retry-After), refresh snapshot setelah sukses + `refreshGarage()` menarik semua snapshot kendaraan (mengikuti `next_cursor`)
 - [~] `core.location.TripRecorderService` (R2.2–R2.3) — satu foreground service `location`, Fused Location 1 Hz / min 500 ms, reducer serial, checkpoint ±5 s, stop = lepas sensor lalu finalisasi. **Belum diuji di perangkat fisik** (TE lifecycle, layar mati, izin dicabut, daya)
-- [x] `core.auth` (R1.5) — `GoTrueClient` (login password + refresh + logout `scope=local`, tanpa sign-up, tanpa redirect), `SessionVault` (token disegel AES-256-GCM dengan kunci Keystore non-exportable per akun, AAD = format|tujuan|owner, file di `noBackupFilesDir`), `SessionManager` (refresh single-flight, ganti akun menutup sinkron akun lama tanpa menghapus datanya, logout ditolak saat merekam, antrean tetap milik akunnya). `LajuApp` memasang `LajuRuntime.sync` bila `laju.supabaseUrl`/`laju.supabasePublishableKey` diisi di `~/.gradle/gradle.properties` (bukan di repo); kosong = mode lokal saja. **Belum diuji di perangkat** (Keystore nyata)
+- [~] `core.auth` (R1.5) — `GoTrueClient` mendukung email dan Google PKCE sesuai konfigurasi server. Pendaftaran produksi tetap tertutup. Setelah `/v1/me` mengonfirmasi akun aktif, `SessionVault` menyimpan sesi, email dan penanda proyek dengan kunci Keystore. Garasi lokal dapat dibuka kembali tanpa jaringan. Pencabutan akun di server baru bisa diperiksa saat terhubung. Logout mengunci data lokal dan mempertahankan antrean akun.
 - [x] `core.data.CloudCommands` — daftar kendaraan (perangkat ini jadi writer source), transfer source (reauth password → bukti sekali pakai), jadwal, servis, koreksi odometer, baca/evaluasi pengingat, minta hapus akun. Servis/koreksi **ditolak lokal** (`PendingTripsFirst`) selama masih ada trip yang belum terkirim atau sesi belum direview kendaraan itu (PRD F08/F11). Setiap sukses langsung menarik snapshot resmi ke Room
 - [x] `core.backup` (R4.4–R4.5) — `BackupEnvelope` = profil `LAJU-BACKUP-1` (SECURITY §10.2) persis: header 49 byte sebagai AAD, PBKDF2-HMAC-SHA256 600.000 iterasi, salt 16, nonce 12, AES-256-GCM; passphrase ≥16 karakter, ≤1024 byte, tidak di-trim; salah sandi dan file dirusak menghasilkan error yang sama. **Diverifikasi silang** dengan vector independen dari Python `cryptography`/OpenSSL. `BackupManifest` = parser ketat (allowlist field, UUID, enum, angka bulat, referensi silang, owner harus sama). `RestorePlan`/`BackupDao.restore` = pratinjau tanpa menulis + merge dalam **satu transaksi Room**: ID/body/Idempotency-Key dipertahankan, trip sama = duplikat dilewati, ID sama isi beda = konflik (tidak ditimpa), restore dua kali tidak menambah apa pun, snapshot tidak pernah dimundurkan. Tidak berisi token, koordinat mentah, checkpoint sesi, maupun writer source (perangkat baru tetap harus transfer source, A08). `BackupService` = ekspor terenkripsi, JSON polos, CSV trip, pratinjau, restore. **FE:** baca/tulis file lewat SAF, tampilkan peringatan UI10 untuk ekspor polos
 
-## 4. Status fitur PRD (F01–F15)
+## 4. Fitur Android debug
 
-| ID | Fitur | Backend | Android | Catatan |
-|---|---|---|---|---|
-| F01 | Akun & identitas | [x] | [~] | Login/refresh/logout + vault Keystore + isolasi per akun selesai; layar login (FE) belum |
-| F02 | Garasi | [x] | [~] | Client lengkap (`CloudCommands.createVehicle`, jadwal); layar belum |
-| F03 | Persiapan perjalanan | — | [~] | Kunci kendaraan/source/siklus/anchor + satu sesi aktif sudah ada; layar pilih kendaraan & alur izin belum |
-| F04 | Tracking offline | — | [~] | Engine `gps-1` + service siap; layar rekam & uji lapangan belum |
-| F05 | Pemulihan sesi | — | [~] | Checkpoint 5 s + pemulihan otomatis saat app dibuka & sebelum Start; layar review (FE) belum |
-| F06 | Sinkronisasi aman | [x] | [x] | Outbox + WorkManager + login + reconcile membership (hash payload server) sebelum kirim ulang; status trip & outbox satu transaksi. Uji DAO di perangkat belum |
-| F07 | Pengingat | [x] | [~] | Provisional jarak + waktu (zona siklus) selesai; layar pengingat (FE) belum |
-| F08 | Pencatatan servis | [x] | [~] | Draf offline + commit tervalidasi + perintah online selesai; layar form (FE) belum |
-| F09 | Riwayat | [x] | [~] | Client list ada, layar belum |
-| F10 | Privasi & kontrol | [x] | [~] | Izin foreground saja, koordinat tidak disimpan/dikirim/di-log; layar izin & penjelasan belum |
-| F11 | Koreksi odometer | [x] | [~] | `CloudCommands.correctOdometer` (alasan wajib); layar konfirmasi belum |
-| F12 | Portabilitas & recovery | — | [~] | `LAJU-BACKUP-1` + ekspor JSON/CSV + restore merge selesai dan teruji JVM; layar SAF + uji perangkat belum |
-| F13 | Kelola akun/data | [x] | [~] | Server: DELETING → purge data (`purge_deleting_account`) → hapus identity → CONFIRMED, tombstone memblok token lama. Android: minta hapus akun (reauth) + hapus data lokal. Layar (FE) belum |
-| F14 | Preferensi tampilan | — | [~] | Token light/dark ada; Compose, TalkBack, text scaling belum |
-| F15 | Statistik/Inggris (P1) | — | [ ] | Setelah P0 |
+| ID | Implementasi | Batas atau pengujian berikutnya |
+|---|---|---|
+| F01–F02 | Masuk, profil dan garasi per akun | Tanpa konfigurasi Supabase, login dinonaktifkan. Uji email, Google dan pembukaan ulang saat offline di proyek uji. |
+| F03–F05 | Pemilihan kendaraan, izin lokasi, rekaman GPS, checkpoint dan tinjauan sesi terputus | Uji layar terkunci, pencabutan izin, proses mati dan perangkat sumber di lapangan. Selesaikan sesi yang menunggu tinjauan sebelum memulai lagi. |
+| F06 | Outbox, WorkManager dan rekonsiliasi berdasarkan identitas perjalanan | Uji respons hilang, percobaan ulang dan pergantian akun di perangkat. |
+| F07–F09 | Pengingat, draf servis offline, riwayat perjalanan dan servis | Draf tidak menutup siklus resmi. Riwayat cloud perlu dimuat ulang dan daftar servis masih satu halaman. |
+| F10–F11 | Izin lokasi saat merekam dan koreksi odometer dengan alasan serta konfirmasi | Periksa alur izin ditolak dan koreksi saat perjalanan belum tersinkron. |
+| F12–F13 | Logika backup, pemulihan, penghapusan akun dan data lokal di lapisan inti | Alur pemilihan berkas lewat SAF dan konfirmasi penghapusan di UI masih perlu diselesaikan dan diuji. |
+| F14–F15 | Tema, gerakan antarlayar dan statistik berdasarkan perjalanan yang dimuat | Lanjutkan uji TalkBack, teks 200%, gerakan terbatas dan kelengkapan data. Bahasa Inggris masih P1. |
 
-## 5. Checklist tim frontend (urut sesuai ROADMAP)
+## 5. Panduan pengembangan
 
-Baca dulu: `docs/DESIGN.md` (token, UI01–UI10, UX01–UX20), `contracts/openapi.yaml`, `feature/UiStates.kt`.
+- [Panduan Android](../android/STRIVE.md) mencakup konfigurasi lokal, build debug dan skenario uji. [Kode Compose](../android/app/src/debug/java/id/laju/preview/) memakai `AccountModel` dan `AccountRepository` untuk menghubungkan layar dengan layanan inti.
+- [Pratinjau iPhone](../ios-preview/README.md) memakai aset Android dengan data sintetis. Uji alur di Safari dan Xcode secara terpisah.
+- [Kontrak API](../contracts/openapi.yaml), [keputusan teknis C09–C10](CONFLICT_RESOLUTION.md) dan [pengujian UX01–UX20](TESTING.md) tetap berlaku. Animasi tidak boleh mengubah jarak, durasi, kecepatan atau ambang servis.
 
-1. [~] **Keputusan pemilik:** Room, coroutines, WorkManager, Play Services Location, JUnit **sudah disetujui dan terpasang** (15 Des). Compose, Hilt, Ktor/OkHttp, kotlinx.serialization **belum** — setujui dulu lalu jalankan Gradle dengan `--write-locks --write-verification-metadata sha256`. Build memakai verifikasi strict, jadi library baru gagal tanpa langkah ini. Lihat C09/C10 di `CONFLICT_RESOLUTION.md`
-2. [ ] R1.6 — Ganti `MainActivity` (Views) dengan Compose + tema System/Light/Dark dari `LajuTokens`; font Manrope/Inter bundled; ikon Phosphor resmi
-3. [~] R1.2 — Room per akun + outbox transaksional **sudah ada** (`core.database`, `core.data`). UI tinggal mengamati `Flow` (`LocalTripStore.observeLocalEstimate`, `TripRecorderService.snapshot`, `OutboxDao.observeQueued`); jangan panggil `LajuApiClient` langsung dari layar
-4. [ ] R1.3–R1.4 — Layar garasi, dashboard (resmi vs lokal), riwayat, form servis/koreksi. Logika siap: `CloudCommands.createVehicle/createSchedule/correctOdometer`, draf servis `saveServiceDraft` → `commitServiceDraft` (tangani `PendingTripsFirst`, `DraftOutdated`), amati `ServiceDraftDao.observe`, `ProjectionDao.observeReminders`
-5. [~] R1.5 — Logika login/vault/logout **sudah ada** (`SessionManager.signIn/signOut`, amati `state`). FE tinggal layar login (tanpa daftar akun) dan menangani `RecordingActive`/`InvalidCredentials`/`Unavailable`
-6. [ ] R2.4 — Layar rekam: tunggu GPS, metrik live, GPS lemah, offline, pemulihan. Engine siap: mulai dengan `TripRecorderService.start(context, ownerId, vehicleId)` **dari layar yang terlihat** setelah izin diberikan, berhenti dengan `stop(context)`, amati `TripRecorderService.snapshot`
-7. [ ] R4.2–R4.3 — Semua state (kosong, loading, error, offline, izin, konflik), TalkBack, text scaling 200%, touch target 48 dp, reduced motion
-8. [ ] R4.4–R4.5 — Layar backup/restore lewat SAF: `BackupService.exportEncrypted/exportPlainJson/exportTripsCsv`, `preview` dulu baru `restore`; peringatan UI10 untuk ekspor polos
-9. [ ] F13 — Layar akun: `CloudCommands.requestAccountDeletion` (minta password lagi), `SessionManager.wipeLocalData` (tampilkan jumlah data belum terkirim bila `UnsyncedDataPresent`)
-10. [ ] Catat referensi UI di `docs/design/references/UIxx.md` sebelum layar final (folder belum ada)
-11. [ ] Semua teks di `strings.xml` bahasa Indonesia; jangan hardcode string di Kotlin
+## 6. Riwayat audit 14–15 Desember 2026
 
-### Titik masuk wiring untuk tim frontend
-
-- **Konfigurasi lokal (jangan di-commit):** isi `laju.supabaseUrl` dan `laju.supabasePublishableKey` di `~/.gradle/gradle.properties`. Tanpa keduanya, `LajuApp` berjalan dalam mode lokal saja (`session == null`).
-- **Akses service dari Activity / ViewModel:** ambil `session = (application as LajuApp).session` (`SessionManager`, sekaligus `SyncEnvironment` di `LajuRuntime.sync`). Setelah login (`AuthState.SignedIn(ownerId)`), bangun `CloudCommands(session, ownerId)`, `LocalTripStore(session.database(ownerId))`, dan `BackupService(session.database(ownerId), ownerId, BuildConfig.VERSION_NAME)`.
-- **Kontrak warna & state:** pakai `core.designsystem.LajuTokens`, `feature.UiStates`, `feature.DisplayText`, dan `res/values/strings.xml` — jangan hardcode warna, rumus odometer, atau teks Indonesia di layer UI.
-
-Aturan yang tidak boleh dilanggar: animasi UI tidak boleh mengubah angka resmi (jarak, durasi, rata-rata); jangan menambah HTTP stack kedua; jangan menampilkan "Saatnya servis" sebelum sisa benar-benar 0 m. Sesi yang menunggu review (`REVIEW_REQUIRED`) **memblokir** perekaman baru sampai pemilik memilih simpan (`CloudCommands.acceptReview`, ikut menjadwalkan unggah) atau buang (`discardReview`); layar review wajib ada sebelum layar rekam dirilis.
-
-## 6. Celah yang diketahui (hasil audit 14 Des 2026)
+Temuan dan tindak lanjut di bawah mendahului integrasi Strive. Untuk kondisi terkini, gunakan bagian 1–5.
 
 | # | Tingkat | Temuan | Status |
 |---|---|---|---|

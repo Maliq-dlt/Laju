@@ -16,7 +16,7 @@ Roadmap ini mengatur **urutan pengerjaan, dependensi, deliverable, prioritas, bu
 |---|---|
 | `PRD.md` §4, §7–8, §14–17 | Lingkup P0/P1/P2, F01–F15, U01–U54, N01–N14, gate GATE-0–5 |
 | `ARCHITECTURE.md` §1, §4–11 | ADR, batas modul, schema, kontrak API, rekonsiliasi, gate G1–G7 |
-| `DESIGN.md` §2–13 | Reference-first, UI01–UI10, token, state, motion, UX01–UX20 |
+| `PRD.md` §10 dan `TESTING.md` | Reference-first, UI01–UI10, token, state, motion, UX01–UX20 |
 | `TRACKING_ENGINE.md` §3–15 | Algoritma gps-1, TE01–TE35, lifecycle, fixture, pengujian lapangan |
 | `SECURITY.md` §3–14 | Trust boundaries, SG0–SG6, ST01–ST42, release hardening, backup dan recovery |
 | `REFERENCES.md` §6–13 | G-R01–G-R08, REF01–REF24, audit upstream, provenance, fallback |
@@ -138,7 +138,7 @@ Perintah audit/build mengikuti REFERENCES §8, setelah inspeksi skrip. Jalankan 
 | R1.3 | Garasi motor/mobil, source aktif, dashboard projection, lokal vs synced, pengingat provisional/official | Motor 998→1.000 km fixture, mobil tetap; no double-count, reminder offline |
 | R1.4 | Riwayat, pencatatan servis/koreksi sebagai draf sesuai PRD; jangan mengubah cycle resmi offline | Target/preview konsisten, histori perjalanan tidak ditulis ulang, stale operation tidak dipaksakan |
 | R1.5 | Session vault dan account partition, logout/lock, preferensi DataStore, backup OS policy | SG1; akun B tidak melihat cache A; recovery key invalidation ditangani |
-| R1.6 | Compose design system dasar, theme System/Light/Dark, UI01–03 preview, state contract | Token DESIGN, tidak hardcode style; state snapshot fixture tidak memakai API atau GPS nyata |
+| R1.6 | Compose design system dasar, theme System/Light/Dark, UI01–03 preview, state contract | Token Strive, tidak hardcode style; state snapshot fixture tidak memakai API atau GPS nyata |
 
 **Demo internal:** tanpa cloud, gunakan fixture yang jelas diberi label sintetis. Simulasikan perjalanan selesai, proyeksi, pengingat sementara, serta draf servis. Target servis baru resmi dibuktikan pada fixture domain dan integrasi R3, bukan mengesahkan draf lokal secara diam-diam. Buktikan kalender jatuh tempo tanpa jarak tambahan dan satu reminder per cycle.
 

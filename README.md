@@ -1,36 +1,57 @@
-# LAJU — Vehicle Odometer & Maintenance Companion
+# Strive
 
-Offline-first Android native companion + authoritative Supabase cloud backend (`PostgreSQL 17` + `Supabase Auth` + `Edge Functions / Deno`).
+Catat perjalanan motor atau mobil, lihat estimasi odometer, dan pantau kapan kendaraan perlu diservis berdasarkan jarak atau waktu. **Strive masih dalam tahap prototipe.** Nama LAJU tetap digunakan pada repositori, paket Android dan kontrak API.
 
-## Repository Layout
+## Android dan iOS
 
-| Path | Role |
-|---|---|
-| `supabase/migrations/` | Ordered SQL migrations (`laju_private` private schema, composite FKs, RLS + `FORCE RLS`, least-privilege `laju_runtime`, immutable transition triggers) |
-| `supabase/functions/api-v1/` | Edge Function API v1 covering all 19 `/v1/*` routes (`ARCHITECTURE.md §8`, `SECURITY.md §3.4, §5.3`, `ADR-0001`) |
-| `supabase/functions/_shared/` | ES256 JWKS + GoTrue `/user` verifier, transaction-scoped `laju.owner_id`, atomic SQL `quota_buckets`, strict allowlist validation, standardized error envelope |
-| `supabase/tests/` | Real Docker PostgreSQL 17 + GoTrue + PostgREST integration & security tests (`FX01–FX11`, RLS isolation, concurrency, quota 429, account deletion) |
-| `contracts/openapi.yaml` | OpenAPI 3.1 contract synchronized with `api-v1/` |
-| `contracts/fixtures/maintenance.json` | Canonical synthetic fixtures (`FX01–FX09`) |
-| `android/app/src/main/java/id/laju/` | Android app: `core.model`, `core.domain` (+ `tracking` gps-1 reducer), `core.network`, `core.database` (Room, per account), `core.auth` (GoTrue sign-in, Keystore session vault, session manager), `core.backup` (`LAJU-BACKUP-1`, strict manifest, merge restore), `core.data` (trip store, outbox, reconcile, sync worker, cloud commands, service drafts), `core.location` (foreground recorder), `core.designsystem` tokens, `feature.UiStates`, `app.MainActivity` 4-tab shell. Status: `docs/IMPLEMENTATION_STATUS.md` |
-| `android/app/src/test/` | JVM unit tests (PRD fixtures, gps-1 replay, outbox policy, canonical payload) |
-| `docs/` | V3 Master Development Blueprint (`PRD`, `ARCHITECTURE`, `DESIGN`, `TRACKING_ENGINE`, `SECURITY`, `REFERENCES`, `TESTING`, `ROADMAP`, `OPERATIONS`), `CONFLICT_RESOLUTION.md`, `IMPLEMENTATION_STATUS.md`, `adr/`, `references/`, and `archive/` |
-| `.github/workflows/ci.yml` | Read-only CI checks (Deno fmt/lint/check, `contents: read`, pinned action SHAs, zero production secrets) |
+Keduanya memakai empat tab yang sama, yaitu Beranda, Garasi, Riwayat dan Pengaturan. Foto Innova dan NMAX, font serta ikon berasal dari aset Android. Kesamaan tampilan di perangkat fisik belum diuji.
 
-## Local Verification
+| Fitur | Android · Kotlin dan Compose (debug) | iPhone · Safari atau SwiftUI dengan WKWebView |
+|---|---|---|
+| Akun | Email dan Google PKCE sesuai konfigurasi Supabase | Profil simulasi tanpa koneksi ke penyedia akun |
+| Garasi | Room per akun, bisa dibuka offline setelah login terverifikasi | Data contoh selama halaman terbuka |
+| Perjalanan | GPS, layanan latar depan dan pemulihan sesi | Simulasi tanpa sensor |
+| Servis dan riwayat | Pengingat, draf offline, riwayat dan sinkronisasi melalui WorkManager | Jadwal dan riwayat contoh tanpa sinkronisasi atau notifikasi sistem |
 
-Requires Docker Desktop running locally (pinned Postgres 17, GoTrue, and PostgREST images).
+## Coba demo tanpa akun
+
+Jalankan dari root repositori dengan Node.js.
 
 ```powershell
-# Backend fmt + lint + type-check + real Docker Postgres/Auth/PostgREST tests
-powershell -NoProfile -File .\check.ps1
-
-# Backend + Android debug build, lint, and strict dependency verification
-powershell -NoProfile -File .\check.ps1 -Android
+node ios-preview/prepare.mjs
+node ios-preview/build-offline.mjs
+Start-Process .\ios-preview\Strive-Offline.html
 ```
 
-## Frontend Handoff
+Di halaman demo, pilih **Play**, lalu **Isi akun contoh** dan **Masuk**. Semua data hanya sintetis dan tidak dikirim ke server. Untuk Safari iPhone di Wi-Fi privat, ikuti panduan [ios-preview/README.md](ios-preview/README.md).
 
-Tim frontend mulai dari checklist terurut + titik masuk wiring Android di [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md#5-checklist-tim-frontend-urut-sesuai-roadmap), bersama spesifikasi visual [`docs/DESIGN.md`](docs/DESIGN.md) dan kontrak API [`contracts/openapi.yaml`](contracts/openapi.yaml).
+## Jalankan Android
 
-> `.tmp/` and `.cache/` are gitignored local caches/tooling and are never committed to GitHub.
+Buka [android/](android/) di Android Studio. Pilih modul `app` dan varian `debug` untuk menjalankan Strive di emulator atau perangkat Android 8 ke atas. Layar Strive berada di [sumber debug](android/app/src/debug/java/id/laju/preview/). Varian rilis belum memuat antarmuka ini.
+
+Tanpa konfigurasi Supabase, isian login dinonaktifkan. Ikuti [panduan Android](android/STRIVE.md) untuk mengatur `laju.supabaseUrl` dan `laju.supabasePublishableKey` di luar Git, lalu build ulang. Login pertama memerlukan internet dan verifikasi akun aktif melalui `/v1/me`. Logout mengunci data lokal dan mempertahankan antrean sinkronisasi.
+
+## Verifikasi
+
+Jalankan dari root repositori. Pilih salah satu perintah PowerShell sesuai cakupan yang diperlukan.
+
+```powershell
+# Backend lokal dengan Docker Desktop dan Deno 2.9.9
+powershell -NoProfile -File .\check.ps1
+
+# Backend sekaligus build debug, lint dan tes JVM Android
+powershell -NoProfile -File .\check.ps1 -Android
+
+# Pratinjau web
+node --check ios-preview/web/app.js
+node --test ios-preview/demo-auth.test.cjs
+```
+
+Android memerlukan JDK 17 atau lebih baru, SDK API 37 dan Build Tools 36.0.0. Proyek menyertakan Gradle Wrapper 9.8.0. Lihat [hasil verifikasi dan batas pengujian](docs/IMPLEMENTATION_STATUS.md).
+
+## Panduan kontributor
+
+- [Android](android/app/src/main/java/id/laju/) memuat logika odometer, GPS, sesi, penyimpanan lokal dan sinkronisasi.
+- [Backend Supabase](supabase/) memakai PostgreSQL 17, Auth dan Edge Functions. Lihat [kontrak API](contracts/openapi.yaml) dan [prosedur operasional](docs/OPERATIONS.md).
+- [Kebutuhan produk](docs/PRD.md), [arsitektur](docs/ARCHITECTURE.md), [pengujian](docs/TESTING.md) dan [keamanan](docs/SECURITY.md) menjelaskan persyaratan proyek.
+- [Lisensi pihak ketiga](THIRD_PARTY_NOTICES.md) dan [atribusi aset Strive](android/STRIVE_NOTICES.md) mencatat sumber yang digunakan.
